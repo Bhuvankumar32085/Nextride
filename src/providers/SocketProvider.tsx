@@ -2,21 +2,25 @@
 
 import { useEffect } from "react";
 import { socket } from "@/realtime/socket";
+import { useAppSelector } from "@/app/redux/hooks";
 
 const SocketProvider = ({ children }: { children: React.ReactNode }) => {
+  const { loggedUser } = useAppSelector((store) => store.user);
+
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     let watchId: number | null = null;
 
-    if (token) {
+    if (token && loggedUser) {
       socket.auth = {
         token,
       };
 
-      socket.connect();
+      if (!socket.connected) {
+        socket.connect();
+      }
 
-      socket.on("connect", () => {
-
+      const handleConnect = () => {
         if ("geolocation" in navigator) {
           watchId = navigator.geolocation.watchPosition(
             (position) => {
@@ -38,24 +42,31 @@ const SocketProvider = ({ children }: { children: React.ReactNode }) => {
             },
           );
         }
-      });
+      };
 
-      socket.on("disconnect", () => {
-      });
+      if (socket.connected) {
+        handleConnect();
+      } else {
+        socket.on("connect", handleConnect);
+      }
 
       socket.on("connect_error", (err) => {
         console.log("Socket Error:", err.message);
       });
+    } else {
+      if (socket.connected) {
+        socket.disconnect();
+      }
     }
 
     return () => {
-      if (watchId !== null) {
+      if (watchId !== null && "geolocation" in navigator) {
         navigator.geolocation.clearWatch(watchId);
       }
-
-      socket.disconnect();
+      socket.off("connect");
+      socket.off("connect_error");
     };
-  }, []);
+  }, [loggedUser]);
 
   return <>{children}</>;
 };

@@ -101,31 +101,50 @@ export default function RouteOverviewPage() {
   }, [pLat, pLon, dLat, dLon]);
 
   useEffect(() => {
-    const getPartnerWithIn5_Km = async () => {
+    let isMounted = true;
+    const controller = new AbortController();
+
+    const getPartnerWithIn5_Km = async (isBackground = false) => {
+      if (!pLat || !pLon || isNaN(pLat) || isNaN(pLon)) {
+        return;
+      }
       try {
         const { data } = await authApi.post(
-          "get-partnet-with-in-5km",
-          { pickupLat: pLat, pickupLon: pLon, vehicleType },
+          "/get-partnet-with-in-5km",
+          { pickupLat: pLat, pickupLon: pLon, vehicleType, maxDistance: 25000 },
           {
+            signal: controller.signal,
             headers: {
               Authorization: `Bearer ${localStorage.getItem("token")}`,
             },
           },
         );
-        if (data.success) {
+        if (data.success && isMounted) {
           setNearbyPartners(data.data);
         }
-      } catch (error) {
-        if (axios.isAxiosError(error)) {
-          toast.error(error.response?.data?.message || "Failed to fetch data.");
-        } else {
-          toast.error("An unexpected error occurred.");
+      } catch (error: any) {
+        if (axios.isCancel(error) || error.name === "CanceledError") return;
+        if (!isBackground) {
+          if (axios.isAxiosError(error)) {
+            toast.error(error.response?.data?.message || "Failed to fetch nearby drivers.");
+          }
         }
       }
     };
 
-    getPartnerWithIn5_Km();
-  }, []);
+    getPartnerWithIn5_Km(false);
+
+    // Auto-refresh nearby drivers every 10 seconds for live map synchronization
+    const interval = setInterval(() => {
+      getPartnerWithIn5_Km(true);
+    }, 10000);
+
+    return () => {
+      isMounted = false;
+      controller.abort();
+      clearInterval(interval);
+    };
+  }, [pLat, pLon, vehicleType]);
 
 
   return (

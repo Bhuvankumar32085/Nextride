@@ -52,14 +52,18 @@ export const RideChatWidget = ({
   }, [messagesList, isOpen]);
 
   useEffect(() => {
-    socket.on("RECEIVE_MESSAGE", (message) => {
-      setMessagesList((prev) => [...prev, message]);
-    });
+    const handleReceiveMessage = (message: IChatMessage) => {
+      if (message.bookingId === bookingId) {
+        setMessagesList((prev) => [...prev, message]);
+      }
+    };
+
+    socket.on("RECEIVE_MESSAGE", handleReceiveMessage);
 
     return () => {
-      socket.off("RECEIVE_MESSAGE");
+      socket.off("RECEIVE_MESSAGE", handleReceiveMessage);
     };
-  }, []);
+  }, [bookingId]);
 
   // 3. Dispatch Message Event Pipeline
   const handleSendMessage = (e: React.FormEvent) => {
@@ -88,27 +92,32 @@ export const RideChatWidget = ({
   };
 
   useEffect(() => {
-    if (messagesList.length === 0) return;
+    if (messagesList.length === 0 || !isOpen) return;
 
-    const fetchSuggestions = async () => {
+    const lastMessage = messagesList[messagesList.length - 1];
+    if (lastMessage && lastMessage.senderId === loggedUser?._id) {
+      return;
+    }
+
+    const timer = setTimeout(async () => {
       setSuggestionsResponseLoading(true);
       try {
         const { data } = await realtimeApi.post("/chat/ai-suggestions", {
           role: loggedUser?.role,
-          messages: messagesList.slice(-10),
+          messages: messagesList.slice(-5),
         });
         if (data.success) {
           setSuggestions(data.data);
         }
       } catch (error) {
-        console.error(error);
+        console.error("Failed to fetch AI suggestions:", error);
       } finally {
         setSuggestionsResponseLoading(false);
       }
-    };
+    }, 500);
 
-    fetchSuggestions();
-  }, [loggedUser?.role, messagesList]);
+    return () => clearTimeout(timer);
+  }, [loggedUser?.role, loggedUser?._id, messagesList, isOpen]);
 
   useEffect(() => {
     const fetchMessages = async () => {

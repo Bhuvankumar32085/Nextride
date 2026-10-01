@@ -4,3 +4,13 @@ export const rideApi = axios.create({
   baseURL: process.env.NEXT_PUBLIC_RIDER_API,
   withCredentials: true,
 });
+
+rideApi.interceptors.request.use((config) => {
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("token");
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  }
+  return config;
+});

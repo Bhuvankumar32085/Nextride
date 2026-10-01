@@ -22,8 +22,8 @@ export default function RootLayout({
     <html lang="en">
       <body>
         {" "}
-        <SocketProvider>
-          <ReduxProvider>
+        <ReduxProvider>
+          <SocketProvider>
             <HoockProvider />
             <GoogleProvider>{children}</GoogleProvider>
             {/* Toast container */}
@@ -36,8 +36,8 @@ export default function RootLayout({
                 },
               }}
             />
-          </ReduxProvider>
-        </SocketProvider>
+          </SocketProvider>
+        </ReduxProvider>
         <Script
           src="https://checkout.razorpay.com/v1/checkout.js"
           strategy="lazyOnload"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { motion, AnimatePresence, Variants, number } from "framer-motion";
 import {
   Bike,
@@ -216,25 +216,41 @@ export const BookPage = () => {
     );
   };
 
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
   const searchAddress = async (location: string) => {
-    try {
-      if (location.trim().length < 3) {
-        setSuggestions([]);
-        return;
-      }
-
-      const res = await fetch(
-        `https://photon.komoot.io/api/?q=${encodeURIComponent(
-          location,
-        )}&limit=5`,
-      );
-
-      const data = await res.json();
-
-      setSuggestions(data.features || []);
-    } catch (error) {
-      console.error(error);
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
     }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+
+    if (location.trim().length < 3) {
+      setSuggestions([]);
+      return;
+    }
+
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        abortControllerRef.current = new AbortController();
+        const res = await fetch(
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(
+            location,
+          )}&limit=5`,
+          { signal: abortControllerRef.current.signal },
+        );
+
+        const data = await res.json();
+
+        setSuggestions(data.features || []);
+      } catch (error: any) {
+        if (error.name !== "AbortError") {
+          console.error("Address search error:", error);
+        }
+      }
+    }, 350);
   };
 
   const handleDropLocation = (e: React.ChangeEvent<HTMLInputElement>) => {
