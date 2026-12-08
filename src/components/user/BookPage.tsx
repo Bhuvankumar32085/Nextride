@@ -156,7 +156,7 @@ export const BookPage = () => {
 
   };
 
-  
+
 
   const handleDetectLocation = async () => {
     if (!navigator.geolocation) return;
@@ -243,7 +243,7 @@ export const BookPage = () => {
         );
 
         const data = await res.json();
-
+        console.log("dropResponse ", data)
         setSuggestions(data.features || []);
       } catch (error: any) {
         if (error.name !== "AbortError") {
@@ -457,10 +457,9 @@ export const BookPage = () => {
                     key={v.id}
                     onClick={() => setSelectedVehicle(v.type)}
                     className={`relative flex items-center p-4 rounded-2xl cursor-pointer transition-all duration-300 border-2 overflow-hidden
-                      ${
-                        isSelected
-                          ? `${v.border} ${v.glow} shadow-[0_10px_30px_rgba(0,0,0,0.3)]`
-                          : "border-transparent bg-white/[0.03] hover:bg-white/[0.06]"
+                      ${isSelected
+                        ? `${v.border} ${v.glow} shadow-[0_10px_30px_rgba(0,0,0,0.3)]`
+                        : "border-transparent bg-white/[0.03] hover:bg-white/[0.06]"
                       }
                     `}
                   >
@@ -511,10 +510,9 @@ export const BookPage = () => {
               disabled={!pickup || !dropoff || !mobileNumber}
               onClick={handleSearch}
               className={`w-full py-4 rounded-2xl font-bold text-lg transition-all flex justify-center items-center gap-3 shadow-[0_10px_40px_rgba(0,0,0,0.4)]
-                ${
-                  !pickup || !dropoff || !mobileNumber
-                    ? "bg-white/10 text-slate-400 cursor-not-allowed"
-                    : "bg-white text-black hover:bg-slate-200"
+                ${!pickup || !dropoff || !mobileNumber
+                  ? "bg-white/10 text-slate-400 cursor-not-allowed"
+                  : "bg-white text-black hover:bg-slate-200"
                 }
               `}
             >

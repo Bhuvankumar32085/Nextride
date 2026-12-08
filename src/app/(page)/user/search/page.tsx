@@ -181,15 +181,13 @@ export default function RouteOverviewPage() {
           <MapContainer
             center={[pLat, pLon]}
             zoom={13}
-            className="h-full w-full"
+            className={`h-full w-full ${mapTheme === "dark" ? "dark-osm-map" : ""}`}
             // zoomControl={false}
           >
             <TileLayer
-              url={
-                mapTheme === "dark"
-                  ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-                  : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-              }
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              maxZoom={19}
             />
 
             <Marker position={[pLat, pLon]} icon={pickupIcon} />

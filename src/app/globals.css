@@ -25,3 +25,12 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Dark theme styling for OpenStreetMap tiles only (keeps markers and routes untouched) */
+.dark-osm-map.leaflet-container {
+  background: #0f172a;
+}
+
+.dark-osm-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}
