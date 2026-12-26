@@ -227,7 +227,7 @@ export const BookPage = () => {
       abortControllerRef.current.abort();
     }
 
-    if (location.trim().length < 3) {
+    if (!location.trim()) {
       setSuggestions([]);
       return;
     }
@@ -236,21 +236,23 @@ export const BookPage = () => {
       try {
         abortControllerRef.current = new AbortController();
         const res = await fetch(
-          `https://photon.komoot.io/api/?q=${encodeURIComponent(
-            location,
-          )}&limit=5`,
+          `/api/geocode?q=${encodeURIComponent(location.trim())}`,
           { signal: abortControllerRef.current.signal },
         );
 
+        if (!res.ok) {
+          setSuggestions([]);
+          return;
+        }
+
         const data = await res.json();
-        console.log("dropResponse ", data)
         setSuggestions(data.features || []);
       } catch (error: any) {
         if (error.name !== "AbortError") {
           console.error("Address search error:", error);
         }
       }
-    }, 350);
+    }, 400);
   };
 
   const handleDropLocation = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -339,7 +341,7 @@ export const BookPage = () => {
               </div>
 
               {/* Dropoff Input */}
-              <div className="relative z-10 group ">
+              <div className="relative z-30 group ">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                   <div className="w-3 h-3 rounded-none bg-emerald-500" />
                 </div>
@@ -359,12 +361,12 @@ export const BookPage = () => {
                       initial={{ opacity: 0, y: -8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -8 }}
-                      className="absolute top-full hide-scrollbar  left-0  bg-black right-0 mt-2 z-999 max-h-50 overflow-y-auto rounded-2xl border border-white/10  shadow-2xl"
+                      className="absolute top-full hide-scrollbar left-0 bg-black right-0 mt-2 z-50 max-h-60 overflow-y-auto rounded-2xl border border-white/10 shadow-2xl"
                     >
                       {suggestions.map((item, index) => (
                         <div
                           key={`${item.properties.osm_id}-${index}`}
-                          className="cursor-pointer px-4 py-3 bg-black z-999 hover:bg-white/10"
+                          className="cursor-pointer px-4 py-3 bg-black hover:bg-white/10"
                           onClick={() => {
                             setDropoff(
                               [
