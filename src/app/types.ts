@@ -6,6 +6,7 @@ export interface IUser {
   createdAt: Date;
   googleId?: string;
   mobileNumber?: string;
+  familyEmail?: string;
   isVerifiedEmail: boolean;
   partnerOnboardingSteps?: number;
   rejectedReason?: string;
@@ -89,6 +90,9 @@ export interface IBooking {
 
   userMobileNumber: string;
   driverMobileNumber: string;
+  familyEmail?: string;
+  liveShareToken?: string;
+  safetyEmailSentAt?: Date | string;
 
   bookingStatus: IBookingStatus;
   paymentStatus?: IPaymentStatus;

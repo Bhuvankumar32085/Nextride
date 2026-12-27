@@ -23,6 +23,9 @@ import {
   Clock,
   ShieldAlert,
   Star,
+  Mail,
+  Copy,
+  Send,
 } from "lucide-react";
 
 import { MapContainer, TileLayer, Marker, Polyline } from "react-leaflet";
@@ -83,6 +86,8 @@ const RidePage = ({ bookingId }: { bookingId: string }) => {
   const [routeGeometry, setRouteGeometry] = useState<[number, number][]>([]);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [familyEmailInput, setFamilyEmailInput] = useState("");
+  const [isSendingSafetyEmail, setIsSendingSafetyEmail] = useState(false);
   const router = useRouter();
 
 
@@ -151,6 +156,9 @@ const RidePage = ({ bookingId }: { bookingId: string }) => {
 
           setPartner(partner);
           setBooking(booking);
+          setFamilyEmailInput(
+            booking?.familyEmail || loggedUser?.familyEmail || "",
+          );
 
           if (partner?.location?.coordinates) {
             setPartnerLocation({
@@ -168,6 +176,101 @@ const RidePage = ({ bookingId }: { bookingId: string }) => {
 
     fetchRideDetails();
   }, [bookingId]);
+
+  // Emit passenger's live GPS location for family safety tracking during active ride
+  useEffect(() => {
+    if (!booking?._id) return;
+    if (
+      booking.bookingStatus !== "confirmed" &&
+      booking.bookingStatus !== "started"
+    ) {
+      return;
+    }
+    if (!("geolocation" in navigator)) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        socket.emit("USER_RIDE_LOCATION_UPDATE", {
+          bookingId: booking._id,
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+      },
+      () => {
+        // Non-fatal if GPS permission denied
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 5000,
+        timeout: 10000,
+      },
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [booking?._id, booking?.bookingStatus]);
+
+  useEffect(() => {
+    if (!familyEmailInput && (booking?.familyEmail || loggedUser?.familyEmail)) {
+      setFamilyEmailInput(
+        booking?.familyEmail || loggedUser?.familyEmail || "",
+      );
+    }
+  }, [booking?.familyEmail, loggedUser?.familyEmail, familyEmailInput]);
+
+  const handleSendSafetyEmail = async () => {
+    if (!booking?._id) return;
+    const trimmed = familyEmailInput.trim().toLowerCase();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      toast.error("Please enter a valid family member email");
+      return;
+    }
+
+    setIsSendingSafetyEmail(true);
+    try {
+      const { data } = await bookingApi.post(
+        `/share-ride/${booking._id}`,
+        { familyEmail: trimmed },
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
+        },
+      );
+
+      if (data.success) {
+        setBooking((prev) =>
+          prev
+            ? {
+                ...prev,
+                familyEmail: data.data.familyEmail,
+                liveShareToken: data.data.liveShareToken,
+                safetyEmailSentAt: data.data.safetyEmailSentAt,
+              }
+            : prev,
+        );
+        toast.success(`Live tracking link sent to ${data.data.familyEmail}`);
+      }
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        toast.error(
+          error.response?.data?.message || "Failed to send safety email",
+        );
+      } else {
+        toast.error("An unexpected error occurred");
+      }
+    } finally {
+      setIsSendingSafetyEmail(false);
+    }
+  };
+
+  const handleCopyTrackLink = async () => {
+    if (!booking?.liveShareToken) return;
+    const url = `${window.location.origin}/track/${booking.liveShareToken}`;
+    await navigator.clipboard.writeText(url);
+    toast.success("Live tracking link copied");
+  };
 
   // --- Dynamic OSRM Route Calculation Handler ---
   useEffect(() => {
@@ -518,6 +621,74 @@ const RidePage = ({ bookingId }: { bookingId: string }) => {
             </div>
           </div>
         )}
+
+        {/* Family Live Location Safety Card */}
+        <div className="px-4 lg:px-6 pb-4 shrink-0">
+          <div
+            className={`rounded-2xl border p-4 space-y-3 ${
+              mapTheme === "dark"
+                ? "border-emerald-500/20 bg-emerald-500/5"
+                : "border-emerald-200 bg-emerald-50"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={16} className="text-emerald-400 shrink-0" />
+                <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 font-mono">
+                  Family Safety Share
+                </span>
+              </div>
+              {booking?.liveShareToken && (
+                <button
+                  type="button"
+                  onClick={handleCopyTrackLink}
+                  className="flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition-colors"
+                >
+                  <Copy size={11} /> Copy Link
+                </button>
+              )}
+            </div>
+
+            {booking?.safetyEmailSentAt && booking?.familyEmail && (
+              <p className="text-[11px] text-emerald-400/90 leading-snug">
+                Live location alert sent to <b>{booking.familyEmail}</b>
+              </p>
+            )}
+
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Mail
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                />
+                <input
+                  type="email"
+                  value={familyEmailInput}
+                  onChange={(e) => setFamilyEmailInput(e.target.value)}
+                  placeholder="Family member email..."
+                  className={`w-full rounded-xl border pl-9 pr-3 py-2 text-xs outline-none ${
+                    mapTheme === "dark"
+                      ? "border-white/10 bg-black/30 text-white placeholder:text-slate-500 focus:border-emerald-500/50"
+                      : "border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:border-emerald-500"
+                  }`}
+                />
+              </div>
+              <button
+                type="button"
+                disabled={isSendingSafetyEmail}
+                onClick={handleSendSafetyEmail}
+                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50 shrink-0"
+              >
+                <Send size={13} />
+                {isSendingSafetyEmail
+                  ? "Sending..."
+                  : booking?.safetyEmailSentAt
+                    ? "Resend"
+                    : "Share"}
+              </button>
+            </div>
+          </div>
+        </div>
 
         {/* 💡 CONDITIONAL ACTION BUTTON INJECTION: Only renders on 'confirmed' state blocks */}
         {booking?.bookingStatus === "confirmed" && (

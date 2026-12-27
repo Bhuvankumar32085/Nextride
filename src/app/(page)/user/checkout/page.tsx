@@ -17,6 +17,7 @@ import {
   AlertCircle,
   HelpCircle,
   Clock,
+  Mail,
 } from "lucide-react";
 import { BookingStatusOverlay } from "@/components/user/BookingStatusOverlay";
 import Image from "next/image";
@@ -100,6 +101,7 @@ const Page = () => {
   const pickupLocation = [Number(pLon), Number(pLat)];
   const dropLocation = [Number(dLon), Number(dLat)];
   const [userMobileNumber, setMobileNumber] = useState("");
+  const [familyEmail, setFamilyEmail] = useState("");
   const [bookingId, setBookingID] = useState("");
   const [paymentMethodForFatching, setPaymentMathodForFatching] = useState<
     "Cod" | "Online" | "Start"
@@ -138,8 +140,39 @@ const Page = () => {
   };
 
   const handlePayment = async () => {
+    const trimmedFamilyEmail = familyEmail.trim().toLowerCase();
+    if (
+      trimmedFamilyEmail &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedFamilyEmail)
+    ) {
+      toast.error("Please enter a valid family safety email");
+      return;
+    }
+
     setIsProcessing(true);
     try {
+      if (
+        trimmedFamilyEmail &&
+        trimmedFamilyEmail !== (loggedUser?.familyEmail || "").toLowerCase()
+      ) {
+        try {
+          const { data: userRes } = await authApi.post(
+            "/add-family-email",
+            { familyEmail: trimmedFamilyEmail },
+            {
+              headers: {
+                Authorization: `Bearer ${localStorage.getItem("token")}`,
+              },
+            },
+          );
+          if (userRes?.data) {
+            dispatch(setLoggedUser(userRes.data));
+          }
+        } catch {
+          // Non-fatal: still pass familyEmail on booking creation
+        }
+      }
+
       const { data } = await bookingApi.post(
         "/create-booking",
         {
@@ -153,6 +186,7 @@ const Page = () => {
           dropLocation,
           userMobileNumber,
           baseFare,
+          ...(trimmedFamilyEmail ? { familyEmail: trimmedFamilyEmail } : {}),
         },
         {
           headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
@@ -178,6 +212,9 @@ const Page = () => {
   useEffect(() => {
     if (loggedUser?.mobileNumber) {
       setMobileNumber(loggedUser.mobileNumber);
+    }
+    if (loggedUser?.familyEmail) {
+      setFamilyEmail((prev) => prev || loggedUser.familyEmail || "");
     }
     if (
       bookingStatus == "awaiting_payment" &&
@@ -549,6 +586,38 @@ const Page = () => {
                   By confirming this ride ticket, you agree to our standard
                   premium logistics compliance policies and automated fair-rate
                   route calculations.
+                </p>
+              </div>
+
+              <div className="mt-6 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 relative z-10 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="family-safety-email"
+                    className="text-[11px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5 font-mono"
+                  >
+                    <ShieldCheck size={14} /> Family Safety Email (Optional)
+                  </label>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    Auto-sent on ride start
+                  </span>
+                </div>
+                <div className="relative">
+                  <Mail
+                    size={15}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                  />
+                  <input
+                    id="family-safety-email"
+                    type="email"
+                    value={familyEmail}
+                    disabled={bookingStatus !== "idle" && bookingStatus !== "rejected"}
+                    onChange={(e) => setFamilyEmail(e.target.value)}
+                    placeholder="family.member@example.com"
+                    className="w-full rounded-xl border border-white/10 bg-black/40 pl-10 pr-3.5 py-2.5 text-xs text-white placeholder:text-slate-600 outline-none focus:border-emerald-500/50 disabled:opacity-60"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-400 leading-relaxed">
+                  Jab aapki ride start hogi, is email par aapki live location map link automatically bhej di jayegi.
                 </p>
               </div>
 
