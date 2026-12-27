@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import Image from "next/image";
+import { authApi } from "@/app/axios/authApi";
+import { notificationApi } from "@/app/axios/notificationApi";
 import { User, Mail, Lock, ArrowRight, Loader2, ArrowLeft } from "lucide-react"; // ArrowLeft added
 
 /* ── Types ────────────────────────────────────────────────────────── */
@@ -233,7 +235,7 @@ export default function SignupPage() {
     }
     setSubmitting(true);
     try {
-      await axios.post("http://localhost:5000/api/v1/user/register", form);
+      await authApi.post("/register", form);
       toast.success("Account created successfully! Please verify OTP.");
       setStep(1); // Move to OTP step
       setTimeLeft(300); // Reset timer just in case
@@ -258,7 +260,7 @@ export default function SignupPage() {
     }
     try {
       setVeryfOtpLoading(true);
-      await axios.post(`http://localhost:5001/api/v1/notification/verify-otp`, {
+      await notificationApi.post("/verify-otp", {
         otp: otpCode,
         email: form.email,
       });
@@ -283,7 +285,7 @@ export default function SignupPage() {
       return;
     }
     try {
-      await axios.post("http://localhost:5000/api/v1/user/register", form);
+      await authApi.post("/register", form);
       toast.success("OTP resent successfully!");
       setStep(1); // Move to OTP step
       setTimeLeft(300); // Reset timer just in case
