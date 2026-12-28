@@ -81,24 +81,9 @@ export default function OnboardingDocumentsPage() {
   };
 
   useEffect(() => {
-    const wakeUpService = async () => {
-      try {
-        const { data } = await cloudinaryApi.get("/health");
-
-        console.log("SERVICE AWAKE", data);
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-      } catch (error) {
-        if (axios.isAxiosError(error)) {
-          console.log(error.code);
-          console.log(error.message);
-          console.log(error.response);
-        }
-
-        console.log(error);
-      }
-    };
-
-    wakeUpService();
+    cloudinaryApi.get("/health").catch(() => {
+      // Background wakeup
+    });
   }, []);
 
   const handleSubmit = async () => {
@@ -126,7 +111,6 @@ export default function OnboardingDocumentsPage() {
       await rideApi.post("/add-documents", formData, {
         headers: {
           "Content-Type": "multipart/form-data",
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
         },
       });
 

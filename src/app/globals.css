@@ -1,12 +1,10 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap");
-@import url("https://api.fontshare.com/v2/css?f[]=clash-display@600,700&display=swap");
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
 @theme {
-  --font-sans: "DM Sans", sans-serif;
-  --font-display: "Clash Display", sans-serif;
-  --font-mono: "DM Mono", monospace;
+  --font-sans: var(--font-dm-sans), sans-serif;
+  --font-display: var(--font-dm-sans), sans-serif;
+  --font-mono: var(--font-dm-mono), monospace;
 }
 /* Zego Container */
 

@@ -97,11 +97,7 @@ export default function PartnerBookings() {
   const fetchBookings = async () => {
     setLoading(true);
     try {
-      const { data } = await bookingApi.get("/partner/bookings", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
+      const { data } = await bookingApi.get("/partner/bookings");
 
       if (data.success) {
         setBookings(data.data);
@@ -160,7 +156,7 @@ export default function PartnerBookings() {
 
     return () => {
       socket.off("NOTIFY_PARTNER_IF_USER_SUCCESSFULLY_GET_PAYMNET");
-      socket.off("NOTIFY_PARTNER_BOOKING_CANCELLED");
+      socket.off("NOTIFY_PARTNER_IF_USER_CANCLE_BOOKING");
     };
   }, []);
 

@@ -28,7 +28,6 @@ const DeriverDetail = ({
   dLon: number;
   vehicleType: string | null;
 }) => {
-  console.log("nearbyPartners", nearbyPartners);
   const router = useRouter();
   return (
     <div className="p-3 lg:p-5 pt-0 mt-auto shrink-0">
@@ -72,6 +71,7 @@ const DeriverDetail = ({
                     }
                     alt={partner.vehicle?.vehcleModel || "Vehicle"}
                     fill
+                    sizes="(max-width: 768px) 100vw, 420px"
                     className="object-cover"
                   />
 
@@ -221,7 +221,6 @@ const DeriverDetail = ({
                           vehicleId: partner.vehicle?._id ?? "",
                           vehicleModel: partner.vehicle?.vehcleModel ?? "",
                           vehicleNumber: partner.vehicle?.number ?? "",
-                          mobileNumber: partner.mobileNumber ?? "",
 
                           distance: distance,
                         });

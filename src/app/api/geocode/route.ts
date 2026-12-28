@@ -22,6 +22,21 @@ interface NominatimResult {
   address?: NominatimAddress;
 }
 
+const geoCache = new Map<string, { features: unknown[]; expiresAt: number }>();
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || bucket.resetAt <= now) {
+    rateBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
+    return false;
+  }
+  if (bucket.count >= 40) return true;
+  bucket.count += 1;
+  return false;
+}
+
 function mapNominatimToFeatures(items: NominatimResult[]) {
   return items.map((item) => {
     const addr = item.address || {};
@@ -47,9 +62,25 @@ function mapNominatimToFeatures(items: NominatimResult[]) {
 }
 
 export async function GET(req: NextRequest) {
-  const query = req.nextUrl.searchParams.get("q")?.trim() || "";
-  if (!query) {
+  const ip =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  if (isRateLimited(ip)) {
+    return NextResponse.json(
+      { features: [], message: "Too many search requests" },
+      { status: 429 },
+    );
+  }
+
+  const rawQuery = req.nextUrl.searchParams.get("q")?.trim() || "";
+  if (!rawQuery) {
     return NextResponse.json({ features: [] });
+  }
+
+  const query = rawQuery.slice(0, 120);
+  const cacheKey = query.toLowerCase();
+  const cached = geoCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return NextResponse.json({ features: cached.features });
   }
 
   // Try Photon first with a short timeout; fall back to Nominatim if Photon times out or fails
@@ -65,6 +96,11 @@ export async function GET(req: NextRequest) {
     if (photonRes.ok) {
       const data = await photonRes.json();
       if (Array.isArray(data?.features) && data.features.length > 0) {
+        if (geoCache.size > 500) geoCache.clear();
+        geoCache.set(cacheKey, {
+          features: data.features,
+          expiresAt: Date.now() + 5 * 60_000,
+        });
         return NextResponse.json({ features: data.features });
       }
     }
@@ -90,7 +126,13 @@ export async function GET(req: NextRequest) {
     }
 
     const items: NominatimResult[] = await nominatimRes.json();
-    return NextResponse.json({ features: mapNominatimToFeatures(items) });
+    const features = mapNominatimToFeatures(items);
+    if (geoCache.size > 500) geoCache.clear();
+    geoCache.set(cacheKey, {
+      features,
+      expiresAt: Date.now() + 5 * 60_000,
+    });
+    return NextResponse.json({ features });
   } catch (error) {
     console.error("Geocode fallback error:", error);
     return NextResponse.json({ features: [] }, { status: 502 });

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DM_Mono, DM_Sans } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
 import GoogleProvider from "@/components/GoogleProvider";
@@ -6,6 +7,20 @@ import ReduxProvider from "./redux/ReduxProvider";
 import HoockProvider from "@/components/HoockProvider";
 import SocketProvider from "@/providers/SocketProvider";
 import Script from "next/script";
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
+  variable: "--font-dm-sans",
+  display: "swap",
+});
+
+const dmMono = DM_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-dm-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "NextRide",
@@ -19,14 +34,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${dmSans.variable} ${dmMono.variable}`}>
       <body>
-        {" "}
         <ReduxProvider>
           <SocketProvider>
             <HoockProvider />
             <GoogleProvider>{children}</GoogleProvider>
-            {/* Toast container */}
             <Toaster
               position="top-right"
               toastOptions={{

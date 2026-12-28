@@ -14,6 +14,7 @@ import {
   Loader2,
   ShieldCheck,
 } from "lucide-react";
+import { authApi } from "@/app/axios/authApi";
 import { rideApi } from "@/app/axios/rideApi";
 import { useAppDispatch, useAppSelector } from "@/app/redux/hooks";
 import { setLoggedUser } from "@/app/redux/selices/userSlices";
@@ -55,33 +56,37 @@ export default function OnboardingBankPage() {
       );
     }
 
-    // Validation
     if (!form.accountHolderName.trim())
       return toast.error("Account Holder Name is required.");
     if (!form.bankName.trim()) return toast.error("Bank Name is required.");
-    if (!form.accountNumber.trim())
-      return toast.error("Account Number is required.");
-    if (!form.ifscCode.trim()) return toast.error("IFSC Code is required.");
+    if (!/^\d{9,18}$/.test(form.accountNumber.trim()))
+      return toast.error("Account Number must be 9 to 18 digits.");
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(form.ifscCode.trim()))
+      return toast.error("Invalid IFSC Code format.");
+    if (!/^[0-9]{10}$/.test(form.mobileNumber.trim()))
+      return toast.error("Mobile Number must be 10 digits.");
 
     setSubmitting(true);
     try {
-      // NOTE: Update this URL to your actual endpoint
-      const { data } = await rideApi.post("/add-bank-details", form, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
+      await rideApi.post("/add-bank-details", {
+        ...form,
+        ifscCode: form.ifscCode.trim().toUpperCase(),
       });
       toast.success("Bank details saved successfully! ");
       toast.success("Onboarding Complete! Welcome aboard.");
-      dispatch(
-        setLoggedUser({
-          ...loggedUser,
-          role: "partner",
-        }),
-      );
-      const token = data?.data?.token;
-      if (token) {
-        localStorage.setItem("token", token);
+
+      try {
+        const { data: userRes } = await authApi.get("/current-user");
+        if (userRes?.user) {
+          dispatch(setLoggedUser(userRes.user));
+        }
+      } catch {
+        dispatch(
+          setLoggedUser({
+            ...loggedUser,
+            role: "partner",
+          }),
+        );
       }
 
       // Redirect to Partner Dashboard since onboarding is now complete
@@ -102,11 +107,7 @@ export default function OnboardingBankPage() {
   useEffect(() => {
     const getBankData = async () => {
       try {
-        const { data } = await rideApi.get("/bank-details", {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        });
+        const { data } = await rideApi.get("/bank-details");
         if (data?.data) {
           setForm({
             accountHolderName: data?.data.partnerBank.accountHolderName || "",

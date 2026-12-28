@@ -4,7 +4,6 @@ import { authApi } from "@/app/axios/authApi";
 import { useAppDispatch, useAppSelector } from "@/app/redux/hooks";
 import { setLoggedUser } from "@/app/redux/selices/userSlices";
 import { socket } from "@/realtime/socket";
-import { ZegoUIKitPrebuilt } from "@zegocloud/zego-uikit-prebuilt";
 import axios from "axios";
 
 import {
@@ -93,19 +92,11 @@ export default function Page() {
     setLoading(true);
 
     try {
-      const { data } = await authApi.post(
-        "/admin/video-kyc/result",
-        {
-          roomId,
-          status,
-          rejectionReason,
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
+      const { data } = await authApi.post("/admin/video-kyc/result", {
+        roomId,
+        status,
+        rejectionReason,
+      });
 
       if (data.success && data.status === "approved") {
         // Handle approval logic here
@@ -169,76 +160,82 @@ export default function Page() {
   useEffect(() => {
     if (!pendingJoin || !containerRef.current) return;
 
+    let cancelled = false;
+    let zpInstance: { destroy?: () => void } | null = null;
+
     queueMicrotask(() => {
       setPendingJoin(false);
     });
 
-    const appID = Number(process.env.NEXT_PUBLIC_ZEGO_APP_ID);
+    const joinVideoRoom = async () => {
+      try {
+        const [{ ZegoUIKitPrebuilt }, tokenRes] = await Promise.all([
+          import("@zegocloud/zego-uikit-prebuilt"),
+          fetch("/api/zego-token", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ roomId: String(roomId) }),
+          }),
+        ]);
 
-    const serverSecret = process.env.NEXT_PUBLIC_ZEGO_SERCER_URL;
+        if (!tokenRes.ok || cancelled || !containerRef.current) {
+          setIsJoining(false);
+          toast.error("Unable to initialize Video KYC session");
+          return;
+        }
 
-    if (!appID || !serverSecret) {
-      console.error("Missing Zego credentials");
+        const { appID, token, userID, userName } = await tokenRes.json();
 
-      return;
-    }
+        const kitToken = ZegoUIKitPrebuilt.generateKitTokenForProduction(
+          Number(appID),
+          token,
+          String(roomId),
+          String(userID),
+          String(userName),
+        );
 
-    try {
-      const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
-        appID,
-        serverSecret,
-        String(roomId),
-        String(loggedUser?._id || Date.now()),
-        String(loggedUser?.name || "Guest User"),
-      );
+        const zp = ZegoUIKitPrebuilt.create(kitToken);
+        zpInstance = zp;
 
-      const zp = ZegoUIKitPrebuilt.create(kitToken);
+        zp.joinRoom({
+          container: containerRef.current,
+          scenario: {
+            mode: ZegoUIKitPrebuilt.OneONoneCall,
+          },
+          showPreJoinView: false,
+          showScreenSharingButton: false,
+          showTextChat: false,
+          showLayoutButton: false,
+          showLeavingView: false,
+          showUserList: false,
+          maxUsers: 2,
+          layout: "Auto",
+          turnOnMicrophoneWhenJoining: true,
+          turnOnCameraWhenJoining: true,
+          useFrontFacingCamera: true,
+          videoResolutionDefault: ZegoUIKitPrebuilt.VideoResolution_360P,
+          onLeaveRoom: () => {
+            router.push("/");
+          },
+        });
+      } catch (error) {
+        console.error(error);
 
-      zp.joinRoom({
-        container: containerRef.current,
+        queueMicrotask(() => {
+          setIsJoined(false);
+          setIsJoining(false);
+        });
+      }
+    };
 
-        scenario: {
-          mode: ZegoUIKitPrebuilt.OneONoneCall,
-        },
+    joinVideoRoom();
 
-        showPreJoinView: false,
-
-        showScreenSharingButton: false,
-
-        showTextChat: false,
-
-        showLayoutButton: false,
-
-        showLeavingView: false,
-
-        showUserList: false,
-
-        maxUsers: 2,
-
-        layout: "Auto",
-
-        turnOnMicrophoneWhenJoining: true,
-
-        turnOnCameraWhenJoining: true,
-
-        useFrontFacingCamera: true,
-
-        videoResolutionDefault: ZegoUIKitPrebuilt.VideoResolution_360P,
-
-        onLeaveRoom: () => {
-          router.push("/");
-        },
-      });
-    } catch (error) {
-      console.error(error);
-
-      queueMicrotask(() => {
-        setIsJoined(false);
-
-        setIsJoining(false);
-      });
-    }
-  }, [pendingJoin, roomId, loggedUser, router]);
+    return () => {
+      cancelled = true;
+      zpInstance?.destroy?.();
+    };
+  }, [pendingJoin, roomId, router]);
 
   useEffect(() => {
     socket.on("VIDEO_KYC_RESULT", (payload) => {

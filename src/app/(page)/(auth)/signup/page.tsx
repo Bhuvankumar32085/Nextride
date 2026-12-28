@@ -10,6 +10,8 @@ import toast from "react-hot-toast";
 import Image from "next/image";
 import { authApi } from "@/app/axios/authApi";
 import { notificationApi } from "@/app/axios/notificationApi";
+import { useAppDispatch } from "@/app/redux/hooks";
+import { setLoggedUser } from "@/app/redux/selices/userSlices";
 import { User, Mail, Lock, ArrowRight, Loader2, ArrowLeft } from "lucide-react"; // ArrowLeft added
 
 /* ── Types ────────────────────────────────────────────────────────── */
@@ -156,6 +158,7 @@ function Field({
 export default function SignupPage() {
   const [step, setStep] = useState<number>(0);
   const router = useRouter();
+  const dispatch = useAppDispatch();
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [showGoogle, setShowGoogle] = useState<boolean>(false);
   const [form, setForm] = useState({ name: "", email: "", password: "" });
@@ -208,11 +211,12 @@ export default function SignupPage() {
   const handleGoogleSuccess = async (res: CredentialResponse) => {
     try {
       setSubmitting(true);
-      const { data } = await axios.post(
-        `${process.env.NEXT_PUBLIC_AUTH_API}/google-login`,
-        { token: res.credential },
-      );
-      localStorage.setItem("token", data.token);
+      const { data } = await authApi.post("/google-login", {
+        token: res.credential,
+      });
+      if (data?.user) {
+        dispatch(setLoggedUser(data.user));
+      }
       toast.success("Account created & signed in with Google! 🚀");
       router.push("/");
     } catch (error) {
@@ -229,8 +233,16 @@ export default function SignupPage() {
   };
 
   const handleSubmit = async () => {
-    if (!form.name || !form.email || !form.password) {
+    if (!form.name.trim() || !form.email.trim() || !form.password) {
       toast.error("Please fill in all fields.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+    if (form.password.length < 6) {
+      toast.error("Password must be at least 6 characters.");
       return;
     }
     setSubmitting(true);
@@ -302,15 +314,12 @@ export default function SignupPage() {
   return (
     <>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Clash+Display:wght@600;700&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap');
-        body { font-family: 'DM Sans', sans-serif; }
         @keyframes floatOrb {
           0%,100% { transform: translate(0,0) scale(1); }
           33%      { transform: translate(28px,-22px) scale(1.07); }
           66%      { transform: translate(-18px,18px) scale(0.95); }
         }
-        .font-display     { font-family: 'Clash Display', sans-serif; }
-        .font-mono-custom { font-family: 'DM Mono', monospace; }
+        .font-mono-custom { font-family: var(--font-mono), monospace; }
       `}</style>
       <div className="relative min-h-screen bg-[#020617] flex items-center justify-center p-4 overflow-hidden">
         <Orbs />

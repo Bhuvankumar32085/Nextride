@@ -141,6 +141,16 @@ export const BookPage = () => {
       return;
     }
 
+    if (!dropLat || !dropLon) {
+      toast.error("Please select a dropoff location from the suggestions");
+      return;
+    }
+
+    if (!/^[6-9]\d{9}$/.test(mobileNumber.trim())) {
+      toast.error("Please enter a valid 10-digit mobile number");
+      return;
+    }
+
     const params = new URLSearchParams({
       pickup,
       dropoff,

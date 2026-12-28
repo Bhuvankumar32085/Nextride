@@ -72,12 +72,7 @@ const PendingVehicleReview = ({ title, desc, icon: Icon }: Props) => {
   const fetchPendingVehicles = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      if (!token) return;
-
-      const { data } = await rideApi.get("/admin/pending-vehicles", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const { data } = await rideApi.get("/admin/pending-vehicles");
 
       if (data.success) {
         setPendingVehicles(data.data);
@@ -123,9 +118,6 @@ const PendingVehicleReview = ({ title, desc, icon: Icon }: Props) => {
       const { data } = await rideApi.post(
         `/admin/approve-vehicle/${selectedVehicle._id}`,
         {},
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        },
       );
 
       if (data.success) {
@@ -155,9 +147,6 @@ const PendingVehicleReview = ({ title, desc, icon: Icon }: Props) => {
       const { data } = await rideApi.post(
         `/admin/reject-vehicle/${selectedVehicle._id}`,
         { reason: rejectReason },
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        },
       );
       if (data.success) {
         toast.success(`${selectedVehicle.number} rejected successfully!`);

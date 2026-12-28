@@ -75,12 +75,26 @@ export default function RouteOverviewPage() {
   const vehicleType = searchParams.get("vehicle");
 
   useEffect(() => {
+    if (
+      !Number.isFinite(pLat) ||
+      !Number.isFinite(pLon) ||
+      !Number.isFinite(dLat) ||
+      !Number.isFinite(dLon) ||
+      (pLat === 0 && pLon === 0) ||
+      (dLat === 0 && dLon === 0)
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
     const fetchRoute = async () => {
       try {
         const res = await fetch(
           `https://router.project-osrm.org/route/v1/driving/${pLon},${pLat};${dLon},${dLat}?overview=full&geometries=geojson`,
+          { signal: controller.signal },
         );
         const data = await res.json();
+        if (!data?.routes?.[0]) return;
         const coords = data.routes[0].geometry.coordinates.map(
           (c: [number, number]) => [c[1], c[0]],
         );
@@ -92,12 +106,15 @@ export default function RouteOverviewPage() {
         setRoute(coords);
         setEta(`${minutes} Min`);
         setFare(`₹${Math.round(km * 18)}`);
-      } catch (err) {
-        console.log(err);
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.log(err);
+        }
       }
     };
 
     fetchRoute();
+    return () => controller.abort();
   }, [pLat, pLon, dLat, dLon]);
 
   useEffect(() => {
@@ -114,9 +131,6 @@ export default function RouteOverviewPage() {
           { pickupLat: pLat, pickupLon: pLon, vehicleType, maxDistance: 25000 },
           {
             signal: controller.signal,
-            headers: {
-              Authorization: `Bearer ${localStorage.getItem("token")}`,
-            },
           },
         );
         if (data.success && isMounted) {

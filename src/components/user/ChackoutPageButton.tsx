@@ -71,15 +71,10 @@ const ChackoutPageButton = ({
   const handlePayment2 = async () => {
     if (paymentMethod === "Online") {
       try {
-        const { data } = await bookingApi.post(
-          `/create-payment-online-order`,
-          { bookingId, totalFare },
-          {
-            headers: {
-              Authorization: `Bearer ${localStorage.getItem("token")}`,
-            },
-          },
-        );
+        const { data } = await bookingApi.post(`/create-payment-online-order`, {
+          bookingId,
+          totalFare,
+        });
 
         const options = {
           key: data.data.key,
@@ -89,15 +84,10 @@ const ChackoutPageButton = ({
           description: "Ride Payment",
           order_id: data.data.orderId,
           handler: async (response: RazorpayPaymentResponse) => {
-            const { data } = await bookingApi.post(
-              "/verify-payment",
-              { bookingId, ...response },
-              {
-                headers: {
-                  Authorization: `Bearer ${localStorage.getItem("token")}`,
-                },
-              },
-            );
+            const { data } = await bookingApi.post("/verify-payment", {
+              bookingId,
+              ...response,
+            });
 
             if (data.success) {
               toast.success("Payment Successful");
@@ -130,15 +120,10 @@ const ChackoutPageButton = ({
       }
     } else if (paymentMethod === "Cod") {
       try {
-        const { data } = await bookingApi.post(
-          `/create-payment-cod-order`,
-          { bookingId, totalFare },
-          {
-            headers: {
-              Authorization: `Bearer ${localStorage.getItem("token")}`,
-            },
-          },
-        );
+        const { data } = await bookingApi.post(`/create-payment-cod-order`, {
+          bookingId,
+          totalFare,
+        });
         if (data.success) {
           setBookingStatus(data.data.booking.bookingStatus);
           setpaymetDeadline(data.data.booking.paymentDeadline);
@@ -195,7 +180,7 @@ const ChackoutPageButton = ({
               type="tel"
               placeholder="Enter 10-digit mobile number"
               value={userMobileNumber}
-              onChange={(e) => setMobileNumber(e.target.value)}
+              onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ""))}
               maxLength={10}
               className="w-full rounded-2xl bg-white/[0.02] focus:bg-white/[0.04] border border-white/10 px-5 py-4 text-sm text-white placeholder:text-slate-600 outline-none focus:border-amber-500/50 focus:ring-4 focus:ring-amber-500/10 transition-all duration-300 font-mono tracking-widest"
             />

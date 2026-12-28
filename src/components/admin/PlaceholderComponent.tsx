@@ -125,17 +125,11 @@ export const PlaceholderComponent = ({
 
   // API Call to fetch full details
   const fetchAdminDashboardData = async (user_id: string) => {
-    const token = localStorage.getItem("token");
-    if (!token) return;
-
     setLoadingProfileId(user_id);
 
     try {
       const response = await rideApi.get(
         `/admin/partner-full-details/${user_id}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
       );
 
       if (response.data.success) {
@@ -159,19 +153,13 @@ export const PlaceholderComponent = ({
     newStatus: "approved" | "rejected",
     rejectedReason?: string,
   ) => {
-    const token = localStorage.getItem("token");
-    if (!token) return;
-
     setChangeStatusLoading(true);
 
     try {
-      const response = await authApi.post(
-        `/admin/partner-review/${partnerId}`,
-        { action: newStatus, reason: rejectedReason },
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
+      const response = await authApi.post(`/admin/partner-review/${partnerId}`, {
+        action: newStatus,
+        reason: rejectedReason,
+      });
       if (response.data.success) {
         toast.success(
           `Partner ${newStatus === "approved" ? "approved" : "rejected"} successfully!`,

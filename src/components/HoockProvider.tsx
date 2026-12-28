@@ -2,30 +2,25 @@
 
 import { cloudinaryApi } from "@/app/axios/utilsApi";
 import { useGetCurrentUser } from "@/hooks/useGetCurrentUser";
-import axios from "axios";
 import { useEffect } from "react";
 
 export default function HoockProvider() {
   useEffect(() => {
-    const wakeUpService = async () => {
-      try {
-        const { data } = await cloudinaryApi.get("/health");
-
-        console.log("SERVICE AWAKE", data);
-      } catch (error) {
-        if (axios.isAxiosError(error)) {
-          console.log(error.code);
-          console.log(error.message);
-          console.log(error.response);
-        }
-
-        console.log(error);
-      }
+    const wakeUpService = () => {
+      cloudinaryApi.get("/health").catch(() => {
+        // Silent background warmup
+      });
     };
 
-    wakeUpService();
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(wakeUpService, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+
+    const timer = setTimeout(wakeUpService, 1500);
+    return () => clearTimeout(timer);
   }, []);
-  
+
   useGetCurrentUser();
   return null;
 }

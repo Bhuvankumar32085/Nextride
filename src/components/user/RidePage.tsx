@@ -4,7 +4,8 @@ import { bookingApi } from "@/app/axios/bookingApi";
 import { IBooking, IUser } from "@/app/types";
 import { socket } from "@/realtime/socket";
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { fetchOsrmRoute, haversineMeters, LatLngPoint } from "@/lib/geo";
 import toast from "react-hot-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -137,18 +138,16 @@ const RidePage = ({ bookingId }: { bookingId: string }) => {
     return () => {
       socket.off("USER_TRACK_PARTNER_LOCATION");
       socket.off("NOTIFY_USER_RIDE_STARTED");
+      socket.off("NOTIFY_USER_RIDE_COMPLETED");
+      socket.off("NOTIFY_USER_FOR_OTP");
       socket.off("NOTIFY_USER_RIDE_CANCELLED");
     };
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     const fetchRideDetails = async () => {
       try {
-        const { data } = await bookingApi.get(`/ride-details/${bookingId}`, {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        });
+        const { data } = await bookingApi.get(`/ride-details/${bookingId}`);
 
         if (data.success) {
           const partner = data.data.partner;
@@ -229,15 +228,9 @@ const RidePage = ({ bookingId }: { bookingId: string }) => {
 
     setIsSendingSafetyEmail(true);
     try {
-      const { data } = await bookingApi.post(
-        `/share-ride/${booking._id}`,
-        { familyEmail: trimmed },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
+      const { data } = await bookingApi.post(`/share-ride/${booking._id}`, {
+        familyEmail: trimmed,
+      });
 
       if (data.success) {
         setBooking((prev) =>
@@ -272,43 +265,58 @@ const RidePage = ({ bookingId }: { bookingId: string }) => {
     toast.success("Live tracking link copied");
   };
 
-  // --- Dynamic OSRM Route Calculation Handler ---
+  const lastRouteOriginRef = useRef<{
+    point: LatLngPoint;
+    status: string;
+    fetchedAt: number;
+  } | null>(null);
+
+  // --- Dynamic OSRM Route Calculation Handler (distance + time gated) ---
   useEffect(() => {
     if (!booking || !partnerLocation) return;
 
-    const startLon = partnerLocation.lng;
-    const startLat = partnerLocation.lat;
-    let endLon = booking.dropLocation?.coordinates[0];
-    let endLat = booking.dropLocation?.coordinates[1];
+    const start = { lat: partnerLocation.lat, lng: partnerLocation.lng };
+    const endLon =
+      booking.bookingStatus === "confirmed"
+        ? booking.pickupLocation?.coordinates[0]
+        : booking.dropLocation?.coordinates[0];
+    const endLat =
+      booking.bookingStatus === "confirmed"
+        ? booking.pickupLocation?.coordinates[1]
+        : booking.dropLocation?.coordinates[1];
 
-    // 💡 LIVE ADAPTIVE WIRING: Modifies mapping bounds based on mongoose active ride status
-    if (booking.bookingStatus === "confirmed") {
-      // Driver tracking towards pickup spot
-      endLon = booking.pickupLocation?.coordinates[0];
-      endLat = booking.pickupLocation?.coordinates[1];
+    if (!start.lng || !start.lat || !endLon || !endLat) return;
+
+    const prev = lastRouteOriginRef.current;
+    const now = Date.now();
+    if (
+      prev &&
+      prev.status === booking.bookingStatus &&
+      haversineMeters(prev.point, start) < 120 &&
+      now - prev.fetchedAt < 15000
+    ) {
+      return;
     }
 
-    if (!startLon || !startLat || !endLon || !endLat) return;
-
-    const fetchGeometryPath = async () => {
-      try {
-        const res = await fetch(
-          `https://router.project-osrm.org/route/v1/driving/${startLon},${startLat};${endLon},${endLat}?overview=full&geometries=geojson`,
-        );
-        const routeData = await res.json();
-        if (routeData.routes && routeData.routes[0]) {
-          const coords = routeData.routes[0].geometry.coordinates.map(
-            (c: [number, number]) => [c[1], c[0]],
-          );
-          setRouteGeometry(coords);
-        }
-      } catch (err) {
-        console.error("OSRM Tracking trace failure bounds:", err);
-      }
+    const controller = new AbortController();
+    lastRouteOriginRef.current = {
+      point: start,
+      status: booking.bookingStatus,
+      fetchedAt: now,
     };
 
-    fetchGeometryPath();
-  }, [booking, partnerLocation]);
+    fetchOsrmRoute(start, { lat: endLat, lng: endLon }, controller.signal)
+      .then((coords) => {
+        if (coords) setRouteGeometry(coords);
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("OSRM Tracking trace failure bounds:", err);
+        }
+      });
+
+    return () => controller.abort();
+  }, [booking?.bookingStatus, booking?.pickupLocation, booking?.dropLocation, partnerLocation]);
 
   const handleCancelSubmit = async () => {
     try {
@@ -316,11 +324,6 @@ const RidePage = ({ bookingId }: { bookingId: string }) => {
         `/cancel-ride-by-user/${bookingId}`,
         {
           reason: cancelReason,
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
         },
       );
 

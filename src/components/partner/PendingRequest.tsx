@@ -91,11 +91,7 @@ export const PendingRequest = () => {
   const fetchPendingBooking = async () => {
     try {
       setLoading(true);
-      const { data } = await bookingApi.get("/bookings", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
+      const { data } = await bookingApi.get("/bookings");
       setPendingBookings(data.data);
     } catch (error) {
       if (axios.isAxiosError(error)) {
@@ -118,15 +114,7 @@ export const PendingRequest = () => {
   const handleAcceptRide = async (bookingId: string) => {
     toast.success("Accepting ride allocation bounds...");
     try {
-      await bookingApi.patch(
-        `/accept/${bookingId}`,
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
+      await bookingApi.patch(`/accept/${bookingId}`, {});
       fetchPendingBooking();
       route.push("/partner/bookings");
     } catch (error) {
@@ -145,15 +133,7 @@ export const PendingRequest = () => {
     setPendingBookings((prev) => prev.filter((item) => item._id !== bookingId));
     toast.error("Ride request dismissed.");
     try {
-      await bookingApi.patch(
-        `/reject/${bookingId}`,
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
+      await bookingApi.patch(`/reject/${bookingId}`, {});
       // fetchPendingBooking();
     } catch (error) {
       if (axios.isAxiosError(error)) {

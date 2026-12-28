@@ -56,12 +56,7 @@ export default function PricingModal({ setShowPricing }: PricingModalProps) {
   useEffect(() => {
     const fetchExistingDetails = async () => {
       try {
-        const token = localStorage.getItem("token");
-        const { data } = await rideApi.get("/vehicle-details", {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+        const { data } = await rideApi.get("/vehicle-details");
 
         if (data.data) {
           const { baseFare, pricePerKM, waitingCharge, vehiclePhoto } =
@@ -91,6 +86,14 @@ export default function PricingModal({ setShowPricing }: PricingModalProps) {
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type)) {
+        toast.error("Only JPEG, PNG, or WebP images are allowed.");
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error("Image size must be under 5 MB.");
+        return;
+      }
       setImageFile(file);
       setImagePreview(URL.createObjectURL(file));
     }
@@ -101,8 +104,6 @@ export default function PricingModal({ setShowPricing }: PricingModalProps) {
       toast.error("Please fill in all fares.");
       return;
     }
-
-    const token = localStorage.getItem("token");
 
     const payload = new FormData();
     payload.append("baseFare", formData.baseFare.toString());
@@ -119,7 +120,6 @@ export default function PricingModal({ setShowPricing }: PricingModalProps) {
         payload,
         {
           headers: {
-            Authorization: `Bearer ${token}`,
             "Content-Type": "multipart/form-data",
           },
         },

@@ -5,68 +5,80 @@ import { socket } from "@/realtime/socket";
 import { useAppSelector } from "@/app/redux/hooks";
 
 const SocketProvider = ({ children }: { children: React.ReactNode }) => {
-  const { loggedUser } = useAppSelector((store) => store.user);
+  const userId = useAppSelector((store) => store.user.loggedUser?._id);
+  const userRole = useAppSelector((store) => store.user.loggedUser?.role);
 
   useEffect(() => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    let cancelled = false;
     let watchId: number | null = null;
+    let lastSentAt = 0;
 
-    if (token && loggedUser) {
-      socket.auth = {
-        token,
-      };
-
-      if (!socket.connected) {
-        socket.connect();
-      }
-
-      const handleConnect = () => {
-        if ("geolocation" in navigator) {
-          watchId = navigator.geolocation.watchPosition(
-            (position) => {
-              const { latitude, longitude } = position.coords;
-
-              socket.emit("user:location:update", {
-                lat: latitude,
-                lon: longitude,
-                timestamp: Date.now(),
-              });
-            },
-            (error) => {
-              console.log("Location Error:", error.message);
-            },
-            {
-              enableHighAccuracy: true,
-              maximumAge: 5000,
-              timeout: 10000,
-            },
-          );
+    const connectWithShortLivedToken = async () => {
+      if (!userId) {
+        if (socket.connected) {
+          socket.disconnect();
         }
-      };
-
-      if (socket.connected) {
-        handleConnect();
-      } else {
-        socket.on("connect", handleConnect);
+        return;
       }
 
-      socket.on("connect_error", (err) => {
-        console.log("Socket Error:", err.message);
-      });
-    } else {
-      if (socket.connected) {
-        socket.disconnect();
+      try {
+        const res = await fetch("/api/auth/socket-token", {
+          credentials: "include",
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!data?.token || cancelled) return;
+
+        socket.auth = { token: data.token };
+        if (!socket.connected) {
+          socket.connect();
+        }
+      } catch {
+        // Non-fatal if realtime token fetch fails
       }
-    }
+    };
+
+    const startPartnerLocationWatch = () => {
+      if (userRole !== "partner" || !("geolocation" in navigator)) return;
+
+      watchId = navigator.geolocation.watchPosition(
+        (position) => {
+          const now = Date.now();
+          if (now - lastSentAt < 4000) return;
+          lastSentAt = now;
+
+          socket.emit("user:location:update", {
+            lat: position.coords.latitude,
+            lon: position.coords.longitude,
+            timestamp: now,
+          });
+        },
+        () => {
+          // Ignore GPS permission denials
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 5000,
+          timeout: 10000,
+        },
+      );
+    };
+
+    const handleConnect = () => {
+      startPartnerLocationWatch();
+    };
+
+    socket.on("connect", handleConnect);
+    connectWithShortLivedToken();
 
     return () => {
+      cancelled = true;
       if (watchId !== null && "geolocation" in navigator) {
         navigator.geolocation.clearWatch(watchId);
       }
-      socket.off("connect");
-      socket.off("connect_error");
+      socket.off("connect", handleConnect);
     };
-  }, [loggedUser]);
+  }, [userId, userRole]);
 
   return <>{children}</>;
 };

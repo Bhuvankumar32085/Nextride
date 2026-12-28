@@ -39,11 +39,7 @@ export const PendingVideoKyc = ({
   const fetchPendingVideoKycPartners = async () => {
     setLoading(true);
     try {
-      const { data } = await authApi.get("/admin/pending-video-kyc", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
+      const { data } = await authApi.get("/admin/pending-video-kyc");
       if (data.success) {
         setPendingVideoKycPartners(data.data.partners);
       }
@@ -80,15 +76,9 @@ export const PendingVideoKyc = ({
   const handleStartKyc = async (partnerId: string) => {
     setStartingKycId(partnerId);
     try {
-      const { data } = await authApi.patch(
-        "/admin/video-kyc/start",
-        { partnerId: partnerId },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
+      const { data } = await authApi.patch("/admin/video-kyc/start", {
+        partnerId: partnerId,
+      });
 
       if (data.success) {
         // Update state locally to immediately reflect the 'in_progress' status

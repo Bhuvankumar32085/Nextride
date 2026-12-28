@@ -61,13 +61,8 @@ export const AdminDashboard = () => {
   // Fetch Dashboard Data
   useEffect(() => {
     const fetchAdminDashboardData = async () => {
-      const token = localStorage.getItem("token");
-      if (!token) return;
-
       try {
-        const response = await rideApi.get("/admin-deshboard--details", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const response = await rideApi.get("/admin-deshboard--details");
 
         if (response.data.success) {
           setData(response.data.data);

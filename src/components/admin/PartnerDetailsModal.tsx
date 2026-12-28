@@ -247,7 +247,7 @@ export const PartnerDetailsModal = ({
                   <a
                     href={userProfile.documents.aadharCardUrl.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="w-full h-32 rounded-lg overflow-hidden border border-white/10 block hover:opacity-80 transition-opacity"
                   >
                     <Image
@@ -266,7 +266,7 @@ export const PartnerDetailsModal = ({
                   <a
                     href={userProfile.documents.licenseUrl.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="w-full h-32 rounded-lg overflow-hidden border border-white/10 block hover:opacity-80 transition-opacity"
                   >
                     <Image
@@ -285,7 +285,7 @@ export const PartnerDetailsModal = ({
                   <a
                     href={userProfile.documents.rcUrl.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="w-full h-32 rounded-lg overflow-hidden border border-white/10 block hover:opacity-80 transition-opacity"
                   >
                     <Image

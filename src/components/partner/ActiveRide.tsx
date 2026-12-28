@@ -5,7 +5,8 @@ import { useAppSelector } from "@/app/redux/hooks";
 import { IBooking } from "@/app/types";
 import axios from "axios";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { fetchOsrmRoute, haversineMeters, LatLngPoint } from "@/lib/geo";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   MapPin,
@@ -97,11 +98,7 @@ const Page = () => {
   const fetchBookings = async () => {
     setLoading(true);
     try {
-      const { data } = await bookingApi.get("/partner/active-ride", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
+      const { data } = await bookingApi.get("/partner/active-ride");
 
       if (data.success) {
         setBooking(data.data);
@@ -127,44 +124,58 @@ const Page = () => {
   const partnerLon =
     partnerLocation.lng || loggedUser?.location?.coordinates[0] || pLon + 0.002;
 
-  // --- Dynamic OSRM Route Mesh Fetch Effect with Dynamic Switching ---
+  const lastRouteOriginRef = useRef<{
+    point: LatLngPoint;
+    status: string;
+    fetchedAt: number;
+  } | null>(null);
+
+  // --- Dynamic OSRM Route Mesh Fetch Effect (distance + time gated) ---
   useEffect(() => {
     if (!booking) return;
 
-    const startLon = partnerLon;
-    const startLat = partnerLat;
-    let endLon = dLon;
-    let endLat = dLat;
+    const start = { lat: partnerLat, lng: partnerLon };
+    const endLon =
+      booking.bookingStatus === "confirmed"
+        ? booking.pickupLocation?.coordinates[0] || pLon
+        : booking.dropLocation?.coordinates[0] || dLon;
+    const endLat =
+      booking.bookingStatus === "confirmed"
+        ? booking.pickupLocation?.coordinates[1] || pLat
+        : booking.dropLocation?.coordinates[1] || dLat;
 
-    if (booking.bookingStatus === "confirmed") {
-      endLon = booking.pickupLocation?.coordinates[0] || pLon;
-      endLat = booking.pickupLocation?.coordinates[1] || pLat;
-    } else {
-      endLon = booking.dropLocation?.coordinates[0] || dLon;
-      endLat = booking.dropLocation?.coordinates[1] || dLat;
+    if (!start.lng || !start.lat || !endLon || !endLat) return;
+
+    const prev = lastRouteOriginRef.current;
+    const now = Date.now();
+    if (
+      prev &&
+      prev.status === booking.bookingStatus &&
+      haversineMeters(prev.point, start) < 120 &&
+      now - prev.fetchedAt < 15000
+    ) {
+      return;
     }
 
-    if (!startLon || !startLat || !endLon || !endLat) return;
-
-    const fetchGeometryPath = async () => {
-      try {
-        const res = await fetch(
-          `https://router.project-osrm.org/route/v1/driving/${startLon},${startLat};${endLon},${endLat}?overview=full&geometries=geojson`,
-        );
-        const routeData = await res.json();
-        if (routeData.routes && routeData.routes[0]) {
-          const coords = routeData.routes[0].geometry.coordinates.map(
-            (c: [number, number]) => [c[1], c[0]],
-          );
-          setRouteGeometry(coords);
-        }
-      } catch (err) {
-        console.error("OSRM Route trace failed:", err);
-      }
+    const controller = new AbortController();
+    lastRouteOriginRef.current = {
+      point: start,
+      status: booking.bookingStatus,
+      fetchedAt: now,
     };
 
-    fetchGeometryPath();
-  }, [booking, partnerLat, partnerLon, pLat, pLon, dLat, dLon]);
+    fetchOsrmRoute(start, { lat: endLat, lng: endLon }, controller.signal)
+      .then((coords) => {
+        if (coords) setRouteGeometry(coords);
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("OSRM Route trace failed:", err);
+        }
+      });
+
+    return () => controller.abort();
+  }, [booking?.bookingStatus, partnerLat, partnerLon, pLat, pLon, dLat, dLon]);
 
   useEffect(() => {
     if (!booking?._id) return;
@@ -183,8 +194,8 @@ const Page = () => {
           userId: booking.userId,
           bookingId: booking._id,
           driverId: booking.driverId,
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
+          latitude: lat,
+          longitude: lng,
         });
       },
       (err) => console.log(err),
@@ -198,20 +209,12 @@ const Page = () => {
     return () => {
       navigator.geolocation.clearWatch(watchId);
     };
-  }, [booking]);
+  }, [booking?._id, booking?.userId, booking?.driverId]);
 
   const handleStartRide = async () => {
     setShowStartRideModal(false);
     try {
-      const { data } = await bookingApi.patch(
-        `/start-ride/${booking?._id}`,
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
+      const { data } = await bookingApi.patch(`/start-ride/${booking?._id}`, {});
 
       if (data.success) {
         toast.success("Ride Started Successfully 🚖");
@@ -231,17 +234,9 @@ const Page = () => {
   const handleCancelRide = async () => {
     setShowCancelRideModal(false);
     try {
-      const { data } = await bookingApi.patch(
-        `/cancel-ride/${booking?._id}`,
-        {
-          reason: cancelReason,
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
+      const { data } = await bookingApi.patch(`/cancel-ride/${booking?._id}`, {
+        reason: cancelReason,
+      });
 
       if (data.success) {
         toast.success("Ride Cancelled Successfully");
@@ -266,11 +261,6 @@ const Page = () => {
       const { data } = await bookingApi.post(
         `/generate-drop-otp/${booking._id}`,
         {},
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
       );
 
       toast.success("Drop OTP generated");
@@ -287,17 +277,9 @@ const Page = () => {
     }
     
     try {
-      const { data } = await bookingApi.post(
-        `/verify-drop-otp/${booking._id}`,
-        {
-          otp: dropOtp,
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
+      const { data } = await bookingApi.post(`/verify-drop-otp/${booking._id}`, {
+        otp: dropOtp,
+      });
 
       if (data.success) {
         toast.success("Ride Completed 🎉");

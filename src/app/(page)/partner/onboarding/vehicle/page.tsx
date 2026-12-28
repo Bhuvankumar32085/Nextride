@@ -72,11 +72,7 @@ export default function OnboardingVehiclePage() {
     setSubmitting(true);
     try {
       // NOTE: Update this URL to your actual endpoint
-      const res = await rideApi.post("/add-edit-vehicle", form, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`, // Token is required to set 'owner' in backend
-        },
-      });
+      const res = await rideApi.post("/add-edit-vehicle", form);
 
       toast.success(res.data.message || "Vehicle registered successfully!");
 
@@ -99,11 +95,7 @@ export default function OnboardingVehiclePage() {
   useEffect(() => {
     const getVehicleData = async () => {
       try {
-        const { data } = await rideApi.get("/vehicle-details", {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        });
+        const { data } = await rideApi.get("/vehicle-details");
         if (data?.data?.vehicle) {
           setForm({
             type: data.data.vehicle.type || "",

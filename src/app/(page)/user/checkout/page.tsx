@@ -120,13 +120,9 @@ const Page = () => {
       return;
     }
     try {
-      const { data } = await authApi.post(
-        "/add-user-mobileNumber",
-        { mobileNumber: userMobileNumber },
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        },
-      );
+      const { data } = await authApi.post("/add-user-mobileNumber", {
+        mobileNumber: userMobileNumber,
+      });
       dispatch(setLoggedUser(data.data));
     } catch (error) {
       if (axios.isAxiosError(error)) {
@@ -156,15 +152,9 @@ const Page = () => {
         trimmedFamilyEmail !== (loggedUser?.familyEmail || "").toLowerCase()
       ) {
         try {
-          const { data: userRes } = await authApi.post(
-            "/add-family-email",
-            { familyEmail: trimmedFamilyEmail },
-            {
-              headers: {
-                Authorization: `Bearer ${localStorage.getItem("token")}`,
-              },
-            },
-          );
+          const { data: userRes } = await authApi.post("/add-family-email", {
+            familyEmail: trimmedFamilyEmail,
+          });
           if (userRes?.data) {
             dispatch(setLoggedUser(userRes.data));
           }
@@ -173,25 +163,19 @@ const Page = () => {
         }
       }
 
-      const { data } = await bookingApi.post(
-        "/create-booking",
-        {
-          partnerId,
-          vehicleId,
-          pickup,
-          dropoff,
-          pricePerKM,
-          driverMobileNumber,
-          pickupLocation,
-          dropLocation,
-          userMobileNumber,
-          baseFare,
-          ...(trimmedFamilyEmail ? { familyEmail: trimmedFamilyEmail } : {}),
-        },
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        },
-      );
+      const { data } = await bookingApi.post("/create-booking", {
+        partnerId,
+        vehicleId,
+        pickup,
+        dropoff,
+        pricePerKM,
+        driverMobileNumber,
+        pickupLocation,
+        dropLocation,
+        userMobileNumber,
+        baseFare,
+        ...(trimmedFamilyEmail ? { familyEmail: trimmedFamilyEmail } : {}),
+      });
 
       console.log("bookingStatus", data);
 
@@ -249,11 +233,6 @@ const Page = () => {
       try {
         const { data } = await bookingApi.get(
           `/my-active-booking/${vehicleId}/${partnerId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${localStorage.getItem("token")}`,
-            },
-          },
         );
         if (data.data) {
           setBookingID(data.data._id);
@@ -276,13 +255,7 @@ const Page = () => {
   const handleCancleRide = async () => {
     if (!bookingId) return;
     try {
-      await bookingApi.patch(
-        `/cancle/${bookingId}`,
-        {},
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        },
-      );
+      await bookingApi.patch(`/cancle/${bookingId}`, {});
       router.back();
     } catch (error) {
       if (axios.isAxiosError(error)) {

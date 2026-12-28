@@ -171,19 +171,12 @@ export default function LoginPage() {
   const handleGoogleSuccess = async (res: CredentialResponse) => {
     try {
       setSubmitting(true);
-      const { data } = await authApi.post("/google-login", {
+      await authApi.post("/google-login", {
         token: res.credential,
       });
-      localStorage.setItem("token", data.token);
       toast.success("Signed in with Google! ");
 
-      //  immediately fetch user
-      const userRes = await authApi.get("/current-user", {
-        headers: {
-          Authorization: `Bearer ${data.token}`,
-        },
-      });
-
+      const userRes = await authApi.get("/current-user");
       dispatch(setLoggedUser(userRes.data.user));
       router.push("/");
     } catch (error) {
@@ -206,16 +199,9 @@ export default function LoginPage() {
     }
     setSubmitting(true);
     try {
-      const res = await authApi.post("/login", form);
-      localStorage.setItem("token", res.data.token);
+      await authApi.post("/login", form);
       toast.success("Login Successful ");
-      //  immediately fetch user
-      const userRes = await authApi.get("/current-user", {
-        headers: {
-          Authorization: `Bearer ${res.data.token}`,
-        },
-      });
-
+      const userRes = await authApi.get("/current-user");
       dispatch(setLoggedUser(userRes.data.user));
       router.push("/");
     } catch (error) {
@@ -235,15 +221,12 @@ export default function LoginPage() {
   return (
     <>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Clash+Display:wght@600;700&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap');
-        body { font-family: 'DM Sans', sans-serif; }
         @keyframes floatOrb {
           0%,100% { transform: translate(0,0) scale(1); }
           33%      { transform: translate(28px,-22px) scale(1.07); }
           66%      { transform: translate(-18px,18px) scale(0.95); }
         }
-        .font-display     { font-family: 'Clash Display', sans-serif; }
-        .font-mono-custom { font-family: 'DM Mono', monospace; }
+        .font-mono-custom { font-family: var(--font-mono), monospace; }
       `}</style>
 
       <div className="relative min-h-screen bg-[#020617] flex items-center justify-center p-4 overflow-hidden">

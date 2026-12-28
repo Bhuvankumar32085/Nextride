@@ -96,15 +96,7 @@ export default function PartnerDashboard() {
 
   const handleReApply = async () => {
     try {
-      const { data } = await authApi.post(
-        "/admin/video-kyc/re-apply",
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
+      const { data } = await authApi.post("/admin/video-kyc/re-apply", {});
 
       // change UI based on response
       if (data.success) {
@@ -163,7 +155,7 @@ export default function PartnerDashboard() {
       socket.off("NOTIFY_PARTNER_FOR_BOOKING");
       socket.off("VIDEO_KYC_FINAL_REVIEW_RESULT");
     };
-  }, [loggedUser, dispatch]);
+  }, [loggedUser?._id, dispatch]);
 
   if (!loggedUser || loggedUser.role !== "partner") return null;
 

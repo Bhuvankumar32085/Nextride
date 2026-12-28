@@ -91,11 +91,20 @@ export const RideChatWidget = ({
     setMessageText("");
   };
 
+  const lastSuggestedMsgIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (messagesList.length === 0 || !isOpen) return;
 
     const lastMessage = messagesList[messagesList.length - 1];
-    if (lastMessage && lastMessage.senderId === loggedUser?._id) {
+    if (!lastMessage || lastMessage.senderId === loggedUser?._id) {
+      return;
+    }
+
+    const msgKey = String(
+      (lastMessage as any)._id || `${lastMessage.senderId}:${lastMessage.text}`,
+    );
+    if (lastSuggestedMsgIdRef.current === msgKey) {
       return;
     }
 
@@ -107,6 +116,7 @@ export const RideChatWidget = ({
           messages: messagesList.slice(-5),
         });
         if (data.success) {
+          lastSuggestedMsgIdRef.current = msgKey;
           setSuggestions(data.data);
         }
       } catch (error) {
@@ -122,11 +132,7 @@ export const RideChatWidget = ({
   useEffect(() => {
     const fetchMessages = async () => {
       try {
-        const { data } = await realtimeApi.get(`/messages/${bookingId}`, {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        });
+        const { data } = await realtimeApi.get(`/messages/${bookingId}`);
 
         if (data.success) {
           setMessagesList(data.data);

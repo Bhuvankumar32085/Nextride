@@ -20,6 +20,7 @@ import toast from "react-hot-toast";
 import MobileMenu from "./MobileMenu";
 import { setLoggedUser } from "@/app/redux/selices/userSlices";
 import { authApi } from "@/app/axios/authApi";
+import { persistor } from "@/app/redux/store";
 import { socket } from "@/realtime/socket";
 import { useRouter } from "next/navigation";
 
@@ -60,12 +61,15 @@ export default function Navbar() {
   const isUser = loggedUser?.role === "user";
 
   const handleLogout = async () => {
-    localStorage.removeItem("token");
-    await authApi.post("/logout");
-    dispatch(setLoggedUser(null));
-    toast.success("Logged out successfully! 👋");
-    socket.disconnect();
-    window.location.reload();
+    try {
+      await authApi.post("/logout");
+    } finally {
+      await persistor.purge();
+      dispatch(setLoggedUser(null));
+      toast.success("Logged out successfully! 👋");
+      socket.disconnect();
+      window.location.href = "/login";
+    }
   };
 
   const userImage = loggedUser?.image;

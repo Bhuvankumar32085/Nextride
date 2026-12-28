@@ -116,11 +116,7 @@ const Page = () => {
     try {
       setLoading(true);
 
-      const { data } = await bookingApi.get("/admin/dashboard", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
+      const { data } = await bookingApi.get("/admin/dashboard");
 
       if (data.success) {
         setDashboardData(data.data);

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
+import { fetchOsrmRoute, haversineMeters, LatLngPoint } from "@/lib/geo";
 import { MapContainer, TileLayer, Marker, Polyline, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -108,6 +109,7 @@ export default function PublicLiveTrack({ token }: { token: string }) {
 
   useEffect(() => {
     let active = true;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
 
     const fetchTrackData = async () => {
       try {
@@ -126,6 +128,17 @@ export default function PublicLiveTrack({ token }: { token: string }) {
         const payload: PublicTrackData = json.data;
         setData(payload);
         setBookingStatus(payload.booking.bookingStatus);
+
+        const ended =
+          payload.booking.bookingStatus === "completed" ||
+          payload.booking.bookingStatus === "cancelled" ||
+          payload.booking.bookingStatus === "rejected" ||
+          payload.booking.bookingStatus === "expired";
+
+        if (ended && intervalId) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
 
         const pCoords = payload.passenger?.location?.coordinates;
         if (Array.isArray(pCoords) && pCoords.length === 2) {
@@ -148,11 +161,11 @@ export default function PublicLiveTrack({ token }: { token: string }) {
     };
 
     fetchTrackData();
-    const interval = setInterval(fetchTrackData, 10000);
+    intervalId = setInterval(fetchTrackData, 10000);
 
     return () => {
       active = false;
-      clearInterval(interval);
+      if (intervalId) clearInterval(intervalId);
     };
   }, [bookingApiBase, token]);
 
@@ -165,7 +178,7 @@ export default function PublicLiveTrack({ token }: { token: string }) {
     });
 
     trackSocket.on("connect", () => {
-      trackSocket.emit("JOIN_TRACK_ROOM", { bookingId });
+      trackSocket.emit("JOIN_TRACK_ROOM", { bookingId, token });
     });
 
     trackSocket.on(
@@ -209,28 +222,36 @@ export default function PublicLiveTrack({ token }: { token: string }) {
     [userLocation, driverLocation, pLat, pLon],
   );
 
+  const lastRouteOriginRef = useRef<{
+    point: LatLngPoint;
+    fetchedAt: number;
+  } | null>(null);
+
   useEffect(() => {
     if (!data) return;
-    const startLat = liveFocus.lat;
-    const startLon = liveFocus.lng;
+    const prev = lastRouteOriginRef.current;
+    const now = Date.now();
+    if (
+      prev &&
+      haversineMeters(prev.point, liveFocus) < 120 &&
+      now - prev.fetchedAt < 15000
+    ) {
+      return;
+    }
 
-    const fetchRoute = async () => {
-      try {
-        const res = await fetch(
-          `https://router.project-osrm.org/route/v1/driving/${startLon},${startLat};${dLon},${dLat}?overview=full&geometries=geojson`,
-        );
-        const routeJson = await res.json();
-        const coords = routeJson?.routes?.[0]?.geometry?.coordinates;
-        if (Array.isArray(coords)) {
-          setRouteGeometry(coords.map((c: [number, number]) => [c[1], c[0]]));
-        }
-      } catch {
+    const controller = new AbortController();
+    lastRouteOriginRef.current = { point: liveFocus, fetchedAt: now };
+
+    fetchOsrmRoute(liveFocus, { lat: dLat, lng: dLon }, controller.signal)
+      .then((coords) => {
+        if (coords) setRouteGeometry(coords);
+      })
+      .catch(() => {
         // Non-fatal if OSRM fails
-      }
-    };
+      });
 
-    fetchRoute();
-  }, [data, liveFocus.lat, liveFocus.lng, dLat, dLon]);
+    return () => controller.abort();
+  }, [data, liveFocus, dLat, dLon]);
 
   if (loading) {
     return (
