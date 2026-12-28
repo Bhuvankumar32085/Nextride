@@ -4,7 +4,8 @@ import { bookingApi } from "@/app/axios/bookingApi";
 import { IBooking } from "@/app/types";
 import { socket } from "@/realtime/socket";
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { motion, AnimatePresence, Variants } from "framer-motion";
 import {
@@ -42,17 +43,39 @@ const cardVariants: Variants = {
 };
 
 export const PendingRequest = () => {
-  const [pendingBookings, setPendingBookings] = useState<IBooking[]>([]);
-  const [loading, setLoading] = useState(true);
   const route = useRouter();
+  const queryClient = useQueryClient();
+
+  const { data: pendingBookings = [], isLoading: loading } = useQuery<
+    IBooking[]
+  >({
+    queryKey: ["partner", "pending-requests"],
+    queryFn: async () => {
+      try {
+        const { data } = await bookingApi.get("/bookings");
+        return (data.data as IBooking[]) || [];
+      } catch (error) {
+        if (axios.isAxiosError(error)) {
+          console.error(error);
+          const message =
+            error.response?.data?.message || "Add mobile Number Error.";
+          toast.error(message);
+        } else {
+          toast.error("An unexpected error occurred.");
+        }
+        throw error;
+      }
+    },
+  });
 
   // Real-time integration inside your existing socket effect hook
   useEffect(() => {
     socket.on("NOTIFY_PARTNER_FOR_BOOKING", (data) => {
-
-      // Dynamic logic addition: Appends new socket request to top of list automatically
-      if (data) {
-        setPendingBookings((prev) => [...prev, data.booking]);
+      if (data?.booking) {
+        queryClient.setQueryData<IBooking[]>(
+          ["partner", "pending-requests"],
+          (prev = []) => [...prev, data.booking],
+        );
         toast.success("New Ride Request Received!", {
           icon: "⚡",
           style: {
@@ -64,12 +87,6 @@ export const PendingRequest = () => {
       }
     });
     socket.on("NOTIFY_PARTNER_IF_USER_CANCLE_BOOKING", (data) => {
-
-      // Dynamic logic addition: Appends new socket request to top of list automatically
-      // if (data) {
-      //   setPendingBookings((prev) =>
-      //     prev.filter((booking) => booking._id !== data.booking._id),
-      //   );
       toast.error(`Ride Request Cancelled! Booking id= ${data.booking._id}`, {
         icon: "❌",
         style: {
@@ -78,44 +95,26 @@ export const PendingRequest = () => {
           border: "1px solid rgba(255,255,255,0.1)",
         },
       });
-      // }
+      queryClient.invalidateQueries({
+        queryKey: ["partner", "pending-requests"],
+      });
     });
 
     return () => {
       socket.off("NOTIFY_PARTNER_FOR_BOOKING");
       socket.off("NOTIFY_PARTNER_IF_USER_CANCLE_BOOKING");
     };
-  }, []);
-
-  // Fetch initial records via API endpoint setup
-  const fetchPendingBooking = async () => {
-    try {
-      setLoading(true);
-      const { data } = await bookingApi.get("/bookings");
-      setPendingBookings(data.data);
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error(error);
-        const message =
-          error.response?.data?.message || "Add mobile Number Error.";
-        toast.error(message);
-      } else {
-        toast.error("An unexpected error occurred.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-  useEffect(() => {
-    fetchPendingBooking();
-  }, []);
+  }, [queryClient]);
 
   // Placeholder actions handlers for buttons context integration
   const handleAcceptRide = async (bookingId: string) => {
     toast.success("Accepting ride allocation bounds...");
     try {
       await bookingApi.patch(`/accept/${bookingId}`, {});
-      fetchPendingBooking();
+      queryClient.invalidateQueries({
+        queryKey: ["partner", "pending-requests"],
+      });
+      queryClient.invalidateQueries({ queryKey: ["partner", "bookings"] });
       route.push("/partner/bookings");
     } catch (error) {
       if (axios.isAxiosError(error)) {
@@ -130,11 +129,13 @@ export const PendingRequest = () => {
   };
 
   const handleDeclineRide = async (bookingId: string) => {
-    setPendingBookings((prev) => prev.filter((item) => item._id !== bookingId));
+    queryClient.setQueryData<IBooking[]>(
+      ["partner", "pending-requests"],
+      (prev = []) => prev.filter((item) => item._id !== bookingId),
+    );
     toast.error("Ride request dismissed.");
     try {
       await bookingApi.patch(`/reject/${bookingId}`, {});
-      // fetchPendingBooking();
     } catch (error) {
       if (axios.isAxiosError(error)) {
         console.error(error);

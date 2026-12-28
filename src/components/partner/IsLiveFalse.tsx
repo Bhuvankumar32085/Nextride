@@ -18,7 +18,9 @@ import {
   SetStateAction,
 } from "react";
 import { useRouter } from "next/navigation";
-import PricingModal from "./PricingModal";
+import dynamic from "next/dynamic";
+
+const PricingModal = dynamic(() => import("./PricingModal"), { ssr: false });
 
 type IStaggerContainer = {
   hidden: {

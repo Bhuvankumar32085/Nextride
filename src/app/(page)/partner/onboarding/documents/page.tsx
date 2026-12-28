@@ -17,6 +17,7 @@ import {
 import { rideApi } from "@/app/axios/rideApi";
 import { useAppSelector } from "@/app/redux/hooks";
 import { cloudinaryApi } from "@/app/axios/utilsApi";
+import { uploadToCloudinaryDirect } from "@/lib/cloudinaryUpload";
 
 type DocType = "aadhar" | "rc" | "license";
 
@@ -103,15 +104,16 @@ export default function OnboardingDocumentsPage() {
 
     setSubmitting(true);
     try {
-      const formData = new FormData();
-      formData.append("aadharCard", docs.aadhar.file);
-      formData.append("rc", docs.rc.file);
-      formData.append("license", docs.license.file);
+      const [aadharCard, rc, license] = await Promise.all([
+        uploadToCloudinaryDirect(docs.aadhar.file, "nextride/documents"),
+        uploadToCloudinaryDirect(docs.rc.file, "nextride/documents"),
+        uploadToCloudinaryDirect(docs.license.file, "nextride/documents"),
+      ]);
 
-      await rideApi.post("/add-documents", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+      await rideApi.post("/add-documents", {
+        aadharCard,
+        rc,
+        license,
       });
 
       toast.success("Documents uploaded successfully! 🎉");

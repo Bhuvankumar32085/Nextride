@@ -19,6 +19,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { authApi } from "@/app/axios/authApi";
 import axios from "axios";
@@ -187,11 +188,12 @@ export default function PartnerDashboard() {
           <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6">
             <div className="relative w-24 h-24 md:w-32 md:h-32 rounded-3xl border-4 border-[#020617] overflow-hidden bg-slate-800 shadow-2xl shrink-0 mx-auto sm:mx-0">
               {userImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <Image
                   src={userImage}
                   alt="Profile"
-                  className="w-full h-full object-cover"
+                  fill
+                  sizes="(max-width: 768px) 96px, 128px"
+                  className="object-cover"
                   referrerPolicy="no-referrer"
                 />
               ) : (

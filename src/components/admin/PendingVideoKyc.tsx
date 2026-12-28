@@ -10,6 +10,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@/app/axios/authApi";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -28,49 +29,43 @@ export const PendingVideoKyc = ({
   desc: string;
   icon: LucideIcon;
 }) => {
-  const [pendingVideoKycPartners, setPendingVideoKycPartners] = useState<
-    IUser[]
-  >([]);
-  const [loading, setLoading] = useState<boolean>(true);
   const [startingKycId, setStartingKycId] = useState<string | null>(null);
   const router = useRouter();
+  const queryClient = useQueryClient();
 
-  // ── Fetch Initial Data ──
-  const fetchPendingVideoKycPartners = async () => {
-    setLoading(true);
-    try {
-      const { data } = await authApi.get("/admin/pending-video-kyc");
-      if (data.success) {
-        setPendingVideoKycPartners(data.data.partners);
+  const { data: pendingVideoKycPartners = [], isLoading: loading } = useQuery<
+    IUser[]
+  >({
+    queryKey: ["admin", "pending-video-kyc"],
+    queryFn: async () => {
+      try {
+        const { data } = await authApi.get("/admin/pending-video-kyc");
+        return data.success ? (data.data.partners as IUser[]) : [];
+      } catch (error) {
+        if (axios.isAxiosError(error)) {
+          toast.error(error.response?.data?.message || "Failed to fetch data.");
+        } else {
+          toast.error("An unexpected error occurred.");
+        }
+        throw error;
       }
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        toast.error(error.response?.data?.message || "Failed to fetch data.");
-      } else {
-        toast.error("An unexpected error occurred.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+  });
 
   useEffect(() => {
-    fetchPendingVideoKycPartners();
-  }, []);
-
-  useEffect(() => {
-    socket.on("VIDEO_KYC_REAPPLY", (payload) => {
-      fetchPendingVideoKycPartners();
-    });
-    socket.on("VIDEO_KYC_STARTED", (payload) => {
-      fetchPendingVideoKycPartners();
-    });
+    const refreshKycList = () => {
+      queryClient.invalidateQueries({
+        queryKey: ["admin", "pending-video-kyc"],
+      });
+    };
+    socket.on("VIDEO_KYC_REAPPLY", refreshKycList);
+    socket.on("VIDEO_KYC_STARTED", refreshKycList);
 
     return () => {
-      socket.off("VIDEO_KYC_REAPPLY");
-      socket.off("VIDEO_KYC_STARTED");
+      socket.off("VIDEO_KYC_REAPPLY", refreshKycList);
+      socket.off("VIDEO_KYC_STARTED", refreshKycList);
     };
-  }, []);
+  }, [queryClient]);
 
   // ── Handle Start KYC Button ──
   const handleStartKyc = async (partnerId: string) => {
@@ -81,13 +76,14 @@ export const PendingVideoKyc = ({
       });
 
       if (data.success) {
-        // Update state locally to immediately reflect the 'in_progress' status
-        setPendingVideoKycPartners((prev) =>
-          prev.map((partner) =>
-            partner._id === partnerId
-              ? { ...partner, videoKycStatus: "in_progress" }
-              : partner,
-          ),
+        queryClient.setQueryData<IUser[]>(
+          ["admin", "pending-video-kyc"],
+          (prev = []) =>
+            prev.map((partner) =>
+              partner._id === partnerId
+                ? { ...partner, videoKycStatus: "in_progress" }
+                : partner,
+            ),
         );
         toast.success("Video KYC Started Successfully!");
       }

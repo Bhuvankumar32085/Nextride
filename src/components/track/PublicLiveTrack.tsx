@@ -1,11 +1,18 @@
 "use client";
 
 import { useEffect, useState, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
+import Image from "next/image";
 import { fetchOsrmRoute, haversineMeters, LatLngPoint } from "@/lib/geo";
-import { MapContainer, TileLayer, Marker, Polyline, useMap } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import L from "leaflet";
 import { io } from "socket.io-client";
+
+const LeafletRideMap = dynamic(
+  () => import("@/components/map/LeafletRideMap"),
+  {
+    ssr: false,
+    loading: () => <div className="h-full w-full bg-slate-950" />,
+  },
+);
 import {
   ShieldCheck,
   Sun,
@@ -44,49 +51,6 @@ interface PublicTrackData {
 interface LatLng {
   lat: number;
   lng: number;
-}
-
-const pickupIcon = L.divIcon({
-  html: `<div class="w-4 h-4 bg-green-500 rounded-full border-2 border-white shadow-lg"></div>`,
-  className: "",
-});
-
-const dropIcon = L.divIcon({
-  html: `<div class="w-4 h-4 bg-red-500 rounded-full border-2 border-white shadow-lg"></div>`,
-  className: "",
-});
-
-const passengerLiveIcon = L.divIcon({
-  html: `
-    <div class="relative">
-      <div class="absolute w-10 h-10 bg-cyan-400 rounded-full animate-ping opacity-40 -left-1 -top-1"></div>
-      <div class="relative w-8 h-8 bg-cyan-500 border-2 border-white rounded-full flex items-center justify-center shadow-xl text-sm">
-        📍
-      </div>
-    </div>
-  `,
-  className: "",
-});
-
-const driverLiveIcon = L.divIcon({
-  html: `
-    <div class="relative">
-      <div class="w-9 h-9 bg-slate-900 border-2 border-blue-500 rounded-2xl flex items-center justify-center shadow-xl text-lg">
-        🚖
-      </div>
-    </div>
-  `,
-  className: "",
-});
-
-function MapRecenter({ target }: { target: LatLng | null }) {
-  const map = useMap();
-  useEffect(() => {
-    if (target) {
-      map.panTo([target.lat, target.lng], { animate: true });
-    }
-  }, [map, target]);
-  return null;
 }
 
 export default function PublicLiveTrack({ token }: { token: string }) {
@@ -293,47 +257,25 @@ export default function PublicLiveTrack({ token }: { token: string }) {
       }`}
     >
       <div className="absolute inset-0 z-0">
-        <MapContainer
+        <LeafletRideMap
           center={[liveFocus.lat, liveFocus.lng]}
           zoom={14}
-          className={`h-full w-full ${mapTheme === "dark" ? "dark-osm-map" : ""}`}
           zoomControl={false}
-        >
-          <TileLayer
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            maxZoom={19}
-          />
-          <MapRecenter target={userLocation || driverLocation} />
-
-          <Marker position={[pLat, pLon]} icon={pickupIcon} />
-          <Marker position={[dLat, dLon]} icon={dropIcon} />
-
-          {!isRideEnded && userLocation && (
-            <Marker
-              position={[userLocation.lat, userLocation.lng]}
-              icon={passengerLiveIcon}
-            />
-          )}
-
-          {!isRideEnded && driverLocation && (
-            <Marker
-              position={[driverLocation.lat, driverLocation.lng]}
-              icon={driverLiveIcon}
-            />
-          )}
-
-          {routeGeometry.length > 0 && (
-            <Polyline
-              positions={routeGeometry}
-              pathOptions={{
-                color: mapTheme === "dark" ? "#38bdf8" : "#2563eb",
-                weight: 5,
-                opacity: 0.85,
-              }}
-            />
-          )}
-        </MapContainer>
+          mapTheme={mapTheme}
+          pickup={[pLat, pLon]}
+          drop={[dLat, dLon]}
+          passenger={!isRideEnded ? userLocation : null}
+          driver={
+            !isRideEnded && driverLocation
+              ? { ...driverLocation, emoji: "🚖" }
+              : null
+          }
+          recenterTarget={userLocation || driverLocation}
+          route={routeGeometry}
+          routeColor={mapTheme === "dark" ? "#38bdf8" : "#2563eb"}
+          routeWeight={5}
+          routeOpacity={0.85}
+        />
       </div>
 
       {/* Top Header */}
@@ -437,9 +379,11 @@ export default function PublicLiveTrack({ token }: { token: string }) {
           }`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <img
+            <Image
               src={data.driver.image || "https://i.pravatar.cc/150?img=12"}
               alt={data.driver.name}
+              width={40}
+              height={40}
               className="w-10 h-10 rounded-full object-cover border border-white/10 shrink-0"
             />
             <div className="min-w-0">

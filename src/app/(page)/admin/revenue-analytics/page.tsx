@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAppSelector } from "@/app/redux/hooks";
 import { useRouter } from "next/navigation";
 import { bookingApi } from "@/app/axios/bookingApi";
@@ -96,39 +97,30 @@ const Page = () => {
   const router = useRouter();
   const { loggedUser } = useAppSelector((store) => store.user);
 
-  const [loading, setLoading] = useState(true);
-  const [dashboardData, setDashboardData] = useState<DashboardData | null>(
-    null,
-  );
-
   useEffect(() => {
     if (!loggedUser) return;
 
     if (loggedUser.role !== "admin") {
       router.replace("/");
-      return;
     }
+  }, [loggedUser, router]);
 
-    fetchDashboard();
-  }, [loggedUser]);
-
-  const fetchDashboard = async () => {
-    try {
-      setLoading(true);
-
-      const { data } = await bookingApi.get("/admin/dashboard");
-
-      if (data.success) {
-        setDashboardData(data.data);
-      }
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.log(error.response?.data);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data: dashboardData = null, isLoading: loading } =
+    useQuery<DashboardData | null>({
+      queryKey: ["admin", "revenue-analytics"],
+      queryFn: async () => {
+        try {
+          const { data } = await bookingApi.get("/admin/dashboard");
+          return data.success ? (data.data as DashboardData) : null;
+        } catch (error) {
+          if (axios.isAxiosError(error)) {
+            console.log(error.response?.data);
+          }
+          throw error;
+        }
+      },
+      enabled: Boolean(loggedUser && loggedUser.role === "admin"),
+    });
 
   // Safe Formatters
   const formatCurrency = (amount: number = 0) => {

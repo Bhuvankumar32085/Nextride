@@ -16,6 +16,8 @@ import {
   Zap,
 } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Image from "next/image";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import { motion, AnimatePresence } from "framer-motion";
@@ -57,9 +59,7 @@ const VehicleTypeIcon = ({ type }: { type: IVehicle["type"] }) => {
 };
 
 const PendingVehicleReview = ({ title, desc, icon: Icon }: Props) => {
-  // ── States ──
-  const [pendingVehicles, setPendingVehicles] = useState<IVehicle[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
 
   // ── Modal States ──
   const [selectedVehicle, setSelectedVehicle] = useState<IVehicle | null>(null);
@@ -68,32 +68,30 @@ const PendingVehicleReview = ({ title, desc, icon: Icon }: Props) => {
   const [isApproveOpen, setIsApproveOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
 
-  // ── API Calls wrapped in useCallback (React Best Practice) ──
-  const fetchPendingVehicles = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { data } = await rideApi.get("/admin/pending-vehicles");
-
-      if (data.success) {
-        setPendingVehicles(data.data);
+  const { data: pendingVehicles = [], isLoading: loading } = useQuery<
+    IVehicle[]
+  >({
+    queryKey: ["admin", "pending-vehicles"],
+    queryFn: async () => {
+      try {
+        const { data } = await rideApi.get("/admin/pending-vehicles");
+        return data.success ? (data.data as IVehicle[]) : [];
+      } catch (error) {
+        if (axios.isAxiosError(error)) {
+          toast(error.response?.data?.message || "Failed to fetch data.", {
+            icon: "⚠️",
+          });
+        } else {
+          toast.error("An unexpected error occurred.");
+        }
+        throw error;
       }
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        toast(error.response?.data?.message || "Failed to fetch data.", {
-          icon: "⚠️",
-        });
-      } else {
-        toast.error("An unexpected error occurred.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+  });
 
-  // ── Effects ──
-  useEffect(() => {
-    fetchPendingVehicles();
-  }, [fetchPendingVehicles]);
+  const refreshPendingVehicles = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["admin", "pending-vehicles"] });
+  }, [queryClient]);
 
   // Handle background scroll lock safely
   useEffect(() => {
@@ -122,8 +120,7 @@ const PendingVehicleReview = ({ title, desc, icon: Icon }: Props) => {
 
       if (data.success) {
         toast.success(`${selectedVehicle.number} approved successfully!`);
-        setPendingVehicles([]);
-        fetchPendingVehicles();
+        refreshPendingVehicles();
         setIsApproveOpen(false);
         setIsDetailsOpen(false);
       }
@@ -150,8 +147,7 @@ const PendingVehicleReview = ({ title, desc, icon: Icon }: Props) => {
       );
       if (data.success) {
         toast.success(`${selectedVehicle.number} rejected successfully!`);
-        setPendingVehicles([]);
-        fetchPendingVehicles();
+        refreshPendingVehicles();
         setRejectReason("");
         setIsRejectOpen(false);
         setIsDetailsOpen(false);
@@ -244,12 +240,14 @@ const PendingVehicleReview = ({ title, desc, icon: Icon }: Props) => {
                   >
                     <td className="py-4 px-4">
                       <div className="flex flex-col gap-2">
-                        <div className="w-20 h-14 rounded-lg bg-slate-800 border border-white/10 overflow-hidden shrink-0 group-hover:border-blue-500/30 transition-colors">
-                          <img
+                        <div className="relative w-20 h-14 rounded-lg bg-slate-800 border border-white/10 overflow-hidden shrink-0 group-hover:border-blue-500/30 transition-colors">
+                          <Image
                             src={photoUrl}
                             alt={vehicle.vehcleModel}
-                            className="w-full h-full object-cover"
-                            loading="lazy"
+                            fill
+                            sizes="80px"
+                            unoptimized={photoUrl.startsWith("/")}
+                            className="object-cover"
                           />
                         </div>
                         <div className="inline-flex w-fit px-2 py-0.5 bg-yellow-500/10 border border-yellow-500/20 rounded text-yellow-400 font-mono text-[10px] font-bold tracking-widest">
@@ -344,14 +342,22 @@ const PendingVehicleReview = ({ title, desc, icon: Icon }: Props) => {
                     {/* Left: Image & Number */}
                     <div className="space-y-4">
                       <div className="w-full h-56 rounded-xl border border-white/10 bg-slate-800 overflow-hidden relative group">
-                        <img
+                        <Image
                           src={
                             selectedVehicle.vehiclePhoto?.url ||
                             selectedVehicle.imageUrl?.url ||
                             "/placeholder.jpg"
                           }
                           alt={selectedVehicle.vehcleModel}
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          fill
+                          sizes="(max-width: 768px) 100vw, 320px"
+                          unoptimized={
+                            !(
+                              selectedVehicle.vehiclePhoto?.url ||
+                              selectedVehicle.imageUrl?.url
+                            )
+                          }
+                          className="object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-slate-900/90 via-slate-900/20 to-transparent"></div>
                         <div className="absolute bottom-4 left-4">

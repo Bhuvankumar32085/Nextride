@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { bookingApi } from "@/app/axios/bookingApi";
 import { IBooking } from "@/app/types";
@@ -86,41 +87,35 @@ const cardVariants: Variants = {
 };
 
 export default function PartnerBookings() {
-  const [bookings, setBookings] = useState<IBooking[]>([]);
-  const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const queryClient = useQueryClient();
 
-  useEffect(() => {
-    fetchBookings();
-  }, []);
-
-  const fetchBookings = async () => {
-    setLoading(true);
-    try {
-      const { data } = await bookingApi.get("/partner/bookings");
-
-      if (data.success) {
-        setBookings(data.data);
+  const { data: bookings = [], isLoading: loading } = useQuery<IBooking[]>({
+    queryKey: ["partner", "bookings"],
+    queryFn: async () => {
+      try {
+        const { data } = await bookingApi.get("/partner/bookings");
+        return data.success ? (data.data as IBooking[]) : [];
+      } catch (error) {
+        if (axios.isAxiosError(error)) {
+          console.error(error.response?.data);
+        }
+        throw error;
       }
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error(error.response?.data);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+  });
 
   // --- Real-time Sockets Listeners Room ---
   useEffect(() => {
     // 1. Listen for Payment Success events
     socket.on("NOTIFY_PARTNER_IF_USER_SUCCESSFULLY_GET_PAYMNET", (data) => {
-      console.log(data)
       if (data?.booking) {
-        setBookings((prev) =>
-          prev.map((booking) =>
-            booking._id === data.booking._id ? data.booking : booking,
-          ),
+        queryClient.setQueryData<IBooking[]>(
+          ["partner", "bookings"],
+          (prev = []) =>
+            prev.map((booking) =>
+              booking._id === data.booking._id ? data.booking : booking,
+            ),
         );
 
         toast.success("Customer completed payment!", {
@@ -136,11 +131,13 @@ export default function PartnerBookings() {
 
     // 2. ADDED: Listen for Ride Cancellation events in real-time
     socket.on("NOTIFY_PARTNER_IF_USER_CANCLE_BOOKING", (data) => {
-      if (data) {
-        setBookings((prev) =>
-          prev.map((booking) =>
-            booking._id === data.booking._id ? data.booking : booking,
-          ),
+      if (data?.booking) {
+        queryClient.setQueryData<IBooking[]>(
+          ["partner", "bookings"],
+          (prev = []) =>
+            prev.map((booking) =>
+              booking._id === data.booking._id ? data.booking : booking,
+            ),
         );
 
         toast.error("This ride has been cancelled by the user.", {
@@ -158,11 +155,14 @@ export default function PartnerBookings() {
       socket.off("NOTIFY_PARTNER_IF_USER_SUCCESSFULLY_GET_PAYMNET");
       socket.off("NOTIFY_PARTNER_IF_USER_CANCLE_BOOKING");
     };
-  }, []);
+  }, [queryClient]);
 
   // Dismiss a cancelled booking card from view manually
   const dismissCancelledCard = (id: string) => {
-    setBookings((prev) => prev.filter((b) => b._id !== id));
+    queryClient.setQueryData<IBooking[]>(
+      ["partner", "bookings"],
+      (prev = []) => prev.filter((b) => b._id !== id),
+    );
   };
 
   if (loading) {

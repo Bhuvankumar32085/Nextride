@@ -2,6 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Menu,
   LogOut,
@@ -127,11 +128,12 @@ export default function Navbar() {
                   className="relative flex items-center justify-center w-10 h-10 rounded-full bg-slate-800 border-2 border-slate-700/50 hover:border-blue-500/50 transition-all duration-300 overflow-hidden shadow-[0_0_10px_rgba(0,0,0,0.5)] focus:outline-none"
                 >
                   {userImage ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <Image
                       src={userImage}
                       alt={loggedUser.name}
-                      className="w-full h-full object-cover"
+                      fill
+                      sizes="40px"
+                      className="object-cover"
                       referrerPolicy="no-referrer"
                     />
                   ) : (

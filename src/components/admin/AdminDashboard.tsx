@@ -3,7 +3,10 @@
 import { useAppSelector } from "@/app/redux/hooks";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
+import dynamic from "next/dynamic";
+import Image from "next/image";
 import {
   Users,
   CheckCircle2,
@@ -18,10 +21,32 @@ import {
 import { rideApi } from "@/app/axios/rideApi";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
-import { PlaceholderComponent } from "./PlaceholderComponent";
-import { PendingVideoKyc } from "./PendingVideoKyc";
-import PendingVehicleReview from "./PendingVehicleReview";
+import {
+  PieChart as PieChartIcon,
+} from "lucide-react";
+
+const FleetDistributionChart = dynamic(
+  () => import("./FleetDistributionChart"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex items-center justify-center min-h-[250px] text-xs text-slate-500">
+        Loading chart...
+      </div>
+    ),
+  },
+);
+const PlaceholderComponent = dynamic(
+  () => import("./PlaceholderComponent").then((m) => m.PlaceholderComponent),
+  { ssr: false },
+);
+const PendingVideoKyc = dynamic(
+  () => import("./PendingVideoKyc").then((m) => m.PendingVideoKyc),
+  { ssr: false },
+);
+const PendingVehicleReview = dynamic(() => import("./PendingVehicleReview"), {
+  ssr: false,
+});
 
 // ── TypeScript Interfaces ──
 export interface IPendingPartner {
@@ -43,9 +68,7 @@ export interface IDashboardData {
 export const AdminDashboard = () => {
   const { loggedUser } = useAppSelector((state) => state.user);
   const router = useRouter();
-
-  const [data, setData] = useState<IDashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
 
   // ── Tab Management State ──
   const [activeTab, setActiveTab] = useState("overview");
@@ -58,28 +81,34 @@ export const AdminDashboard = () => {
     }
   }, [loggedUser, router]);
 
-  // Fetch Dashboard Data
-  useEffect(() => {
-    const fetchAdminDashboardData = async () => {
+  // Fetch Dashboard Data with React Query caching
+  const { data = null, isLoading: loading } = useQuery<IDashboardData | null>({
+    queryKey: ["admin", "ride-dashboard"],
+    queryFn: async () => {
       try {
         const response = await rideApi.get("/admin-deshboard--details");
-
-        if (response.data.success) {
-          setData(response.data.data);
-        }
+        return response.data.success ? (response.data.data as IDashboardData) : null;
       } catch (error) {
         if (axios.isAxiosError(error)) {
           toast.error(error.response?.data?.message || "Failed to fetch data.");
         } else {
           toast.error("An unexpected error occurred.");
         }
-      } finally {
-        setLoading(false);
+        throw error;
       }
-    };
+    },
+    enabled: loggedUser?.role === "admin",
+  });
 
-    fetchAdminDashboardData();
-  }, []);
+  const setData: React.Dispatch<React.SetStateAction<IDashboardData | null>> = (
+    updater,
+  ) => {
+    queryClient.setQueryData<IDashboardData | null>(
+      ["admin", "ride-dashboard"],
+      (prev) =>
+        typeof updater === "function" ? updater(prev ?? null) : updater,
+    );
+  };
 
   if (!loggedUser || loggedUser.role !== "admin") return null;
 
@@ -283,13 +312,14 @@ export const AdminDashboard = () => {
                             className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-white/[0.02] border border-white/[0.05] hover:bg-white/[0.04] transition-all shrink-0"
                           >
                             <div className="flex items-center gap-4">
-                              <div className="w-12 h-12 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center text-lg font-bold text-white overflow-hidden shrink-0">
+                              <div className="relative w-12 h-12 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center text-lg font-bold text-white overflow-hidden shrink-0">
                                 {partner.image ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img
+                                  <Image
                                     src={partner.image}
                                     alt={partner.name}
-                                    className="w-full h-full object-cover"
+                                    fill
+                                    sizes="48px"
+                                    className="object-cover"
                                     referrerPolicy="no-referrer"
                                   />
                                 ) : (
@@ -350,62 +380,13 @@ export const AdminDashboard = () => {
 
                     {data?.totalPartners === 0 ? (
                       <div className="flex-1 flex flex-col items-center justify-center min-h-[250px]">
-                        <PieChart className="w-12 h-12 text-slate-600 mb-2 opacity-50" />
+                        <PieChartIcon className="w-12 h-12 text-slate-600 mb-2 opacity-50" />
                         <p className="text-xs text-slate-500">
                           Not enough data to generate chart
                         </p>
                       </div>
                     ) : (
-                      <div className="flex-1 w-full  relative">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={chartData}
-                              cx="50%"
-                              cy="50%"
-                              innerRadius={65}
-                              outerRadius={85}
-                              paddingAngle={5}
-                              dataKey="value"
-                              stroke="none"
-                            >
-                              {chartData.map((entry, index) => (
-                                <Cell
-                                  key={`cell-${index}`}
-                                  fill={entry.color}
-                                />
-                              ))}
-                            </Pie>
-                            <Tooltip
-                              contentStyle={{
-                                backgroundColor: "#0f172a",
-                                borderColor: "#1e293b",
-                                borderRadius: "12px",
-                                color: "#fff",
-                              }}
-                              itemStyle={{
-                                color: "#fff",
-                                fontSize: "12px",
-                                fontWeight: "600",
-                              }}
-                              cursor={false}
-                            />
-                          </PieChart>
-                        </ResponsiveContainer>
-                        <div className="flex flex-wrap items-center justify-center gap-4 ">
-                          {chartData.map((item, i) => (
-                            <div key={i} className="flex items-center gap-1.5">
-                              <span
-                                className="w-2.5 h-2.5 rounded-full"
-                                style={{ backgroundColor: item.color }}
-                              />
-                              <span className="text-[11px] text-slate-400">
-                                {item.name}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
+                      <FleetDistributionChart chartData={chartData} />
                     )}
                   </div>
                 </div>

@@ -6,6 +6,7 @@ import { IBooking } from "@/app/types";
 import axios from "axios";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { fetchOsrmRoute, haversineMeters, LatLngPoint } from "@/lib/geo";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -27,45 +28,20 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-import { MapContainer, TileLayer, Marker, Polyline } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import L from "leaflet";
 import { socket } from "@/realtime/socket";
 import toast from "react-hot-toast";
-import { RideChatWidget } from "../RideChatWidget";
 
-// --- Custom Leaflet Markers Style Sheets Matrix ---
-const pickupIcon = L.divIcon({
-  html: `
-    <div class="relative">
-      <div class="absolute w-8 h-8 bg-green-500 rounded-full animate-ping opacity-40 -left-1.5 -top-1.5"></div>
-      <div class="relative w-5 h-5 bg-green-500 rounded-full border-2 border-white shadow-lg"></div>
-    </div>
-  `,
-  className: "",
-});
-
-const dropIcon = L.divIcon({
-  html: `
-    <div class="relative">
-      <div class="absolute w-8 h-8 bg-red-500 rounded-full animate-ping opacity-40 -left-1.5 -top-1.5"></div>
-      <div class="relative w-5 h-5 bg-red-500 rounded-full border-2 border-white shadow-lg"></div>
-    </div>
-  `,
-  className: "",
-});
-
-const driverLiveIcon = L.divIcon({
-  html: `
-    <div class="relative transform transition-transform duration-1000">
-      <div class="w-9 h-9 bg-slate-900 border-2 border-blue-500 rounded-2xl flex items-center justify-center shadow-xl shadow-blue-500/20 text-xl">
-        🚘
-      </div>
-      <div class="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-blue-500 rounded-full animate-ping"></div>
-    </div>
-  `,
-  className: "",
-});
+const LeafletRideMap = dynamic(
+  () => import("@/components/map/LeafletRideMap"),
+  {
+    ssr: false,
+    loading: () => <div className="h-full w-full bg-slate-950" />,
+  },
+);
+const RideChatWidget = dynamic(
+  () => import("../RideChatWidget").then((m) => m.RideChatWidget),
+  { ssr: false },
+);
 
 const Page = () => {
   const { loggedUser } = useAppSelector((store) => store.user);
@@ -351,33 +327,18 @@ const Page = () => {
       {/* Map Content Viewport block */}
       <div className="absolute inset-0 z-0">
         {mounted && (
-          <MapContainer
+          <LeafletRideMap
             center={[partnerLat, partnerLon]}
             zoom={12}
-            className={`h-full w-full ${mapTheme === "dark" ? "dark-osm-map" : ""}`}
             zoomControl={false}
-          >
-            <TileLayer
-              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              maxZoom={19}
-            />
-            <Marker position={[pLat, pLon]} icon={pickupIcon} />
-            <Marker position={[dLat, dLon]} icon={dropIcon} />
-            <Marker position={[partnerLat, partnerLon]} icon={driverLiveIcon} />
-
-            {routeGeometry.length > 0 && (
-              <Polyline
-                positions={routeGeometry}
-                pathOptions={{
-                  color: mapTheme === "dark" ? "#3b82f6" : "#2563eb",
-                  weight: 6,
-                  opacity: 0.85,
-                  className: "animated-transit-line",
-                }}
-              />
-            )}
-          </MapContainer>
+            mapTheme={mapTheme}
+            pickup={[pLat, pLon]}
+            drop={[dLat, dLon]}
+            driver={{ lat: partnerLat, lng: partnerLon, emoji: "🚘" }}
+            route={routeGeometry}
+            routeOpacity={0.85}
+            routeClassName="animated-transit-line"
+          />
         )}
       </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
@@ -14,37 +15,19 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import { MapContainer, TileLayer, Marker, Polyline } from "react-leaflet";
-
-import "leaflet/dist/leaflet.css";
-import L from "leaflet";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { authApi } from "@/app/axios/authApi";
 import { IUser, IVehicle } from "@/app/types";
-import Image from "next/image";
 import DeriverDetail from "@/components/user/DeriverDetail";
 
-// --- Custom Icons ---
-const pickupIcon = L.divIcon({
-  html: `
-    <div class="relative">
-      <div class="absolute w-8 h-8 bg-green-500 rounded-full animate-ping opacity-40"></div>
-      <div class="relative w-5 h-5 bg-green-500 rounded-full border-2 border-white shadow-lg"></div>
-    </div>
-  `,
-  className: "",
-});
-
-const dropIcon = L.divIcon({
-  html: `
-    <div class="relative">
-      <div class="absolute w-8 h-8 bg-red-500 rounded-full animate-ping opacity-40"></div>
-      <div class="relative w-5 h-5 bg-red-500 rounded-full border-2 border-white shadow-lg"></div>
-    </div>
-  `,
-  className: "",
-});
+const LeafletRideMap = dynamic(
+  () => import("@/components/map/LeafletRideMap"),
+  {
+    ssr: false,
+    loading: () => <div className="h-full w-full bg-slate-950" />,
+  },
+);
 
 export interface INearbyPartner extends IUser {
   distance: number;
@@ -106,8 +89,8 @@ export default function RouteOverviewPage() {
         setRoute(coords);
         setEta(`${minutes} Min`);
         setFare(`₹${Math.round(km * 18)}`);
-      } catch (err: any) {
-        if (err?.name !== "AbortError") {
+      } catch (err: unknown) {
+        if (!(err instanceof Error && err.name === "AbortError")) {
           console.log(err);
         }
       }
@@ -136,8 +119,13 @@ export default function RouteOverviewPage() {
         if (data.success && isMounted) {
           setNearbyPartners(data.data);
         }
-      } catch (error: any) {
-        if (axios.isCancel(error) || error.name === "CanceledError") return;
+      } catch (error: unknown) {
+        if (
+          axios.isCancel(error) ||
+          (error instanceof Error && error.name === "CanceledError")
+        ) {
+          return;
+        }
         if (!isBackground) {
           if (axios.isAxiosError(error)) {
             toast.error(error.response?.data?.message || "Failed to fetch nearby drivers.");
@@ -148,15 +136,26 @@ export default function RouteOverviewPage() {
 
     getPartnerWithIn5_Km(false);
 
-    // Auto-refresh nearby drivers every 10 seconds for live map synchronization
+    // Auto-refresh nearby drivers every 10 seconds only when tab is active
     const interval = setInterval(() => {
-      getPartnerWithIn5_Km(true);
+      if (typeof document !== "undefined" && !document.hidden) {
+        getPartnerWithIn5_Km(true);
+      }
     }, 10000);
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        getPartnerWithIn5_Km(true);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       isMounted = false;
       controller.abort();
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [pLat, pLon, vehicleType]);
 
@@ -192,34 +191,15 @@ export default function RouteOverviewPage() {
       {/* Map */}
       <div className="absolute inset-0 z-0">
         {mounted && (
-          <MapContainer
+          <LeafletRideMap
             center={[pLat, pLon]}
             zoom={13}
-            className={`h-full w-full ${mapTheme === "dark" ? "dark-osm-map" : ""}`}
-            // zoomControl={false}
-          >
-            <TileLayer
-              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              maxZoom={19}
-            />
-
-            <Marker position={[pLat, pLon]} icon={pickupIcon} />
-            <Marker position={[dLat, dLon]} icon={dropIcon} />
-
-            {/* Animated Route Polyline */}
-            {route.length > 0 && (
-              <Polyline
-                positions={route}
-                pathOptions={{
-                  color: mapTheme === "dark" ? "#3b82f6" : "#2563eb",
-                  weight: 6,
-                  opacity: 0.9,
-                  className: "animated-route",
-                }}
-              />
-            )}
-          </MapContainer>
+            mapTheme={mapTheme}
+            pickup={[pLat, pLon]}
+            drop={[dLat, dLon]}
+            route={route}
+            routeClassName="animated-route"
+          />
         )}
       </div>
 

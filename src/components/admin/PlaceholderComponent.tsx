@@ -14,8 +14,13 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { rideApi } from "@/app/axios/rideApi";
 import { Dispatch, SetStateAction, useState } from "react";
-import { PartnerDetailsModal } from "./PartnerDetailsModal"; // <--- Import the new component
+import dynamic from "next/dynamic";
 import Image from "next/image";
+
+const PartnerDetailsModal = dynamic(
+  () => import("./PartnerDetailsModal").then((m) => m.PartnerDetailsModal),
+  { ssr: false },
+);
 import { authApi } from "@/app/axios/authApi";
 
 import { IDashboardData } from "./AdminDashboard";

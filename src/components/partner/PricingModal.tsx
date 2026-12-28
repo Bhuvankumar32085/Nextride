@@ -15,8 +15,11 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Dispatch, SetStateAction, use, useEffect, useState } from "react";
+import { Dispatch, SetStateAction, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Image from "next/image";
 import toast from "react-hot-toast";
+import { uploadToCloudinaryDirect } from "@/lib/cloudinaryUpload";
 
 interface PricingModalProps {
   setShowPricing: Dispatch<SetStateAction<boolean>>;
@@ -42,6 +45,7 @@ export default function PricingModal({ setShowPricing }: PricingModalProps) {
 
   const { loggedUser } = useAppSelector((state) => state.user);
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (
@@ -53,30 +57,27 @@ export default function PricingModal({ setShowPricing }: PricingModalProps) {
     }
   }, [loggedUser, router]);
 
+  const { data: existingVehicle } = useQuery({
+    queryKey: ["partner", "vehicle-details"],
+    queryFn: async () => {
+      const { data } = await rideApi.get("/vehicle-details");
+      return data?.data?.vehicle ?? null;
+    },
+    staleTime: 60_000,
+  });
+
   useEffect(() => {
-    const fetchExistingDetails = async () => {
-      try {
-        const { data } = await rideApi.get("/vehicle-details");
-
-        if (data.data) {
-          const { baseFare, pricePerKM, waitingCharge, vehiclePhoto } =
-            data.data.vehicle;
-          setFormData({
-            baseFare: baseFare || "",
-            pricePerKM: pricePerKM || "",
-            waitingCharge: waitingCharge || "",
-          });
-          if (vehiclePhoto && vehiclePhoto.url) {
-            setImagePreview(vehiclePhoto.url);
-          }
-        }
-      } catch (error) {
-        console.error("Failed to fetch existing details:", error);
-      }
-    };
-
-    fetchExistingDetails();
-  }, []);
+    if (!existingVehicle) return;
+    const { baseFare, pricePerKM, waitingCharge, vehiclePhoto } = existingVehicle;
+    setFormData({
+      baseFare: baseFare || "",
+      pricePerKM: pricePerKM || "",
+      waitingCharge: waitingCharge || "",
+    });
+    if (vehiclePhoto?.url) {
+      setImagePreview(vehiclePhoto.url);
+    }
+  }, [existingVehicle]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -105,27 +106,21 @@ export default function PricingModal({ setShowPricing }: PricingModalProps) {
       return;
     }
 
-    const payload = new FormData();
-    payload.append("baseFare", formData.baseFare.toString());
-    payload.append("pricePerKM", formData.pricePerKM.toString());
-    payload.append("waitingCharge", formData.waitingCharge.toString());
-    if (imageFile) {
-      payload.append("vehiclePhoto", imageFile!);
-    }
-
     setIsLoading(true);
     try {
-      const { data } = await rideApi.post(
-        "/add-edit-partner-price-details",
-        payload,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        },
-      );
+      const uploadedPhoto = imageFile
+        ? await uploadToCloudinaryDirect(imageFile, "nextride/vehicles")
+        : undefined;
 
-      if (data.success) {
+      const { data } = await rideApi.post("/add-edit-partner-price-details", {
+        baseFare: Number(formData.baseFare),
+        pricePerKM: Number(formData.pricePerKM),
+        waitingCharge: Number(formData.waitingCharge),
+        ...(uploadedPhoto ? { vehiclePhoto: uploadedPhoto } : {}),
+      });
+
+      if (data.success || data.data?.vehicle) {
+        queryClient.invalidateQueries({ queryKey: ["partner", "vehicle-details"] });
         toast.success("Setup complete!");
         setShowPricing(false);
 
@@ -173,11 +168,13 @@ export default function PricingModal({ setShowPricing }: PricingModalProps) {
 
           {imagePreview ? (
             <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <Image
                 src={imagePreview}
                 alt="Vehicle"
-                className="w-full h-full object-cover"
+                fill
+                sizes="360px"
+                unoptimized={imagePreview.startsWith("blob:")}
+                className="object-cover"
               />
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-0">
                 <p className="text-white text-xs font-semibold flex items-center gap-1.5">

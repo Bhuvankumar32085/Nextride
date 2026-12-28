@@ -85,13 +85,14 @@ export const PartnerDetailsModal = ({
           <div className="p-4 md:p-6 overflow-y-auto flex-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-700 hover:[&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-thumb]:rounded-full">
             {/* 1. Basic User Info */}
             <div className="flex flex-col md:flex-row gap-6 mb-8 items-start">
-              <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-slate-800 border border-white/10 overflow-hidden shrink-0 shadow-lg">
+              <div className="relative w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-slate-800 border border-white/10 overflow-hidden shrink-0 shadow-lg">
                 {userProfile.user.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     src={userProfile.user.image}
                     alt="User"
-                    className="w-full h-full object-cover"
+                    fill
+                    sizes="(max-width: 768px) 80px, 96px"
+                    className="object-cover"
                     referrerPolicy="no-referrer"
                   />
                 ) : (

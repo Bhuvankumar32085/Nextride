@@ -2,6 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import Image from "next/image";
 import { X, LogOut, User as UserIcon, ChevronRight } from "lucide-react";
 import { IUser } from "@/app/types";
 
@@ -61,11 +62,12 @@ const MobileMenu = ({
                 <div className="flex items-center gap-4">
                   <div className="relative flex items-center justify-center w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700/50 overflow-hidden shadow-lg">
                     {userImage ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <Image
                         src={userImage}
                         alt={loggedUser.name}
-                        className="w-full h-full object-cover"
+                        fill
+                        sizes="48px"
+                        className="object-cover"
                         referrerPolicy="no-referrer"
                       />
                     ) : (
