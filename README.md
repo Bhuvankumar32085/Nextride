@@ -1,312 +1,135 @@
-# 🚖 NextRide - Microservices Based Ride Booking Platform
+# 🚖 NextRide — Full-Stack Microservices Ride-Booking Platform
 
-NextRide is a production-ready ride booking platform inspired by modern transportation services like Uber and Ola. It is built using a scalable Microservices Architecture with real-time communication, location-based partner matching, Google Authentication, Dockerized services, and cloud deployment.
+**NextRide** is a production-grade, real-time ride-booking and fleet logistics platform (inspired by Uber & Ola), engineered with a **Next.js 16 (App Router + Turbopack) BFF frontend** and **6 independent Node.js/TypeScript microservices** communicating over REST, **Socket.IO**, and **RabbitMQ**.
 
----
-
-## 🌐 Live Demo
-
-Frontend URL:
-
-https://nextride-phi.vercel.app/
+- **Live Web App:** [https://nextride-phi.vercel.app/](https://nextride-phi.vercel.app/)
+- **Backend Architecture:** See [services/README.md](../services/README.md)
 
 ---
 
-# ✨ Features
+## ✨ Complete Platform Functionality
 
-## 🔐 Authentication & Authorization
+### 1. 👤 Passenger Experience (`/user/*`)
+- **Multi-Vehicle Booking (`/user/book`):** Supports `Bike`, `Auto`, `Car (Next Mini)`, `Loading`, and `Truck` fleet categories.
+- **Resilient Address Autocomplete (`/api/geocode`):** Server-side geocoding route with Photon API primary lookup, automatic OpenStreetMap Nominatim fallback, `5 min` in-memory query caching, and IP rate limiting.
+- **Live Route & Driver Radar (`/user/search`):**
+  - Interactive **OpenStreetMap + Leaflet** dark/light map with animated OSRM driving polyline, real distance (KM), and ETA.
+  - Geospatial partner discovery within radius (`POST /get-partnet-with-in-5km`), automatically refreshing every 10s **only when the browser tab is visible** (`document.hidden` guard + instant sync on tab focus).
+- **Flexible Checkout (`/user/checkout`):** Supports **Online Payment (Razorpay Checkout)** with real-time server verification and **Cash on Delivery (COD)** with countdown payment expiry handling.
+- **Live Ride Tracking & Drop OTP (`/user/ride/[bookingId]`, `/user/active-ride`):**
+  - Real-time driver GPS tracking on map via Socket.IO + throttled OSRM route updates (`120m` movement / `15s` cooldown).
+  - Real-time **Passenger ↔ Partner Chat** (`RideChatWidget`) powered by Socket.IO + **Google Gemini AI smart reply suggestions**.
+  - Secure **4-digit Drop OTP** verification required to complete a ride.
+  - Ride cancellation workflow with reason capture and real-time partner notification.
 
-* User Registration & Login
-* Google OAuth Login
-* JWT Authentication
-* Role-Based Access Control
-* Protected Routes
-* Persistent User Sessions
+### 2. 🛡️ Family Safety & Live Trip Sharing (`/track/[token]`) — User Security Feature
+- **Automatic & On-Demand Family Alerts:** Users can save a trusted **Family Email** (`POST /add-family-email`) or share any active ride directly (`POST /share-ride/:bookingId`).
+- **Instant Live Map Link in Email:** Once a ride starts (`confirmed` / `started`), NextRide triggers an asynchronous RabbitMQ event (`Notification Service`) sending a **live tracking link** (`/track/[token]`) to the passenger's family member (via Brevo HTTPS API / SMTP).
+- **No-Login Public Live Map:** Family members open `/track/[token]` to see:
+  - Live Passenger GPS & Assigned Partner GPS moving in real time over the dedicated Socket.IO `/track` namespace (room joined strictly with matching `bookingId + token`).
+  - Pickup, drop-off route, ride status, partner name, and direct call button.
+- **Privacy Auto-Redaction After Ride Ends:** As soon as a ride reaches `completed`, `cancelled`, `rejected`, or `expired`, the public tracking endpoint automatically redacts live GPS coordinates, pickup/drop addresses, and the driver's phone number.
 
----
+### 3. 🤝 Partner Portal & 8-Step Onboarding (`/partner/*`)
+- **Guided 8-Step Onboarding:**
+  1. **Vehicle Details** (`/partner/onboarding/vehicle`) — Registration format validation (`MH12AB1234` / `BH` series) & uniqueness check.
+  2. **Document Upload** (`/partner/onboarding/documents`) — **Direct browser-to-Cloudinary signed upload** for Aadhar Card, Vehicle RC, and Driving License (supports JPG/PNG/PDF).
+  3. **Bank & Payout Details** (`/partner/onboarding/bank`) — IFSC, bank account, UPI, and verified mobile number setup.
+  4. **Admin Document Review** — Real-time status & rejection reason feedback with instant edit/resubmit flow.
+  5. **Live Video KYC** (`/video-kyc/[roomId]`) — 1-on-1 live video verification powered by **ZegoCloud UIKit**, plus Re-Apply workflow if rejected.
+  6. **Pricing & Vehicle Photo Setup** (`PricingModal`) — Custom `baseFare`, `pricePerKM`, `waitingCharge`, and direct Cloudinary vehicle photo upload.
+  7. **Final Quality Check** — Admin approves/rejects final vehicle profile.
+  8. **Ready to Ride (`/partner/dashboard`)** — Live online toggle, incoming booking alerts, ride acceptance/rejection (`/partner/pending-request`), active assignments (`/partner/bookings`), and turn-by-turn ride execution (`/partner/active-ride`).
 
-## 🚗 Ride Booking System
-
-* Create Ride Requests
-* Location-Based Ride Matching
-* Find Nearby Partners Within 5 KM Radius
-* Ride Status Tracking
-* Booking Management
-
----
-
-## 📍 Real-Time Tracking
-
-* Live Partner Location Updates
-* Real-Time Map Synchronization
-* Socket.IO Powered Communication
-* Dynamic Partner Tracking
-
----
-
-## 🤝 Partner System
-
-* Partner Onboarding Workflow
-* Mobile Number Verification
-* Profile Management
-* Partner Approval Process
-* Real-Time Status Updates
-
----
-
-## 🎥 Video KYC
-
-* Video KYC Request System
-* Approval & Rejection Workflow
-* Admin Review System
+### 4. 🛠️ Admin Workspace (`/admin/*`)
+- **Operations Overview (`/admin/deshboard`):**
+  - Partner metrics (Total, Approved, Pending, Rejected) with interactive **Fleet Distribution Donut Chart** (`Recharts`).
+  - **Pending Partner Reviews:** Inspect partner profile, Aadhar, RC, License, and Bank details in `PartnerDetailsModal` and approve/reject with reason.
+  - **Pending Video KYC Queue:** Launch live ZegoCloud Video KYC rooms (`PATCH /admin/video-kyc/start`) and submit final KYC decisions.
+  - **Pending Vehicle Reviews:** Inspect vehicle photos, registration numbers, and fare pricing before final activation.
+- **Revenue Intelligence (`/admin/revenue-analytics`):**
+  - Total Admin Commission, Today's & 7-Day Revenue, Gross Network Fare, Partner Payouts, Ride Completion vs. Cancellation breakdown (User vs. Partner), Top/Risk Partner performance nodes, and Live Settlement Ledger.
 
 ---
 
-## 🔔 Notification System
+## 🔒 Security Architecture
 
-* OTP Generation
-* Email Verification
-* Event-Based Notifications
-* Service-to-Service Messaging
+NextRide enforces **defense-in-depth** across browser, edge, BFF proxy, and WebSockets:
 
----
-
-## 💬 Real-Time Chat
-
-* User ↔ Partner Communication
-* Socket.IO Real-Time Messaging
-* AI-Based Smart Reply Suggestions
-
----
-
-## 🤖 AI Features
-
-* AI Chat Suggestions
-* Smart Response Recommendations
-* Real-Time Conversation Assistance
+1. **`HttpOnly` Cookie Session + Next.js BFF Proxy (`/api/proxy/[service]/[...path]`):**
+   - Authentication JWTs returned by backend services are intercepted server-side by the Next.js proxy and stored exclusively in **`HttpOnly` cookies** — never exposed to `localStorage` or browser JavaScript (mitigating XSS token theft).
+   - Every frontend API call goes through `/api/proxy/*`, which injects `Authorization: Bearer <cookie>` server-side before forwarding to the target microservice.
+2. **Edge Middleware Route Guard (`src/proxy.ts`):**
+   - Verifies JWT HMAC-SHA256 signatures and expiration at the Next.js Edge using the Web Crypto API (`crypto.subtle`) before rendering `/user/*`, `/partner/*`, `/admin/*`, or `/video-kyc/*`, enforcing strict RBAC (`user`, `partner`, `admin`).
+3. **Ephemeral Socket Tokens (`/api/auth/socket-token`):**
+   - Reads the `HttpOnly` session cookie server-side and mints a short-lived **15-minute JWT** specifically for Socket.IO handshakes — keeping `JWT_SECRET` off the client.
+4. **Server-Side ZegoCloud Token04 Signing (`/api/zego-token`):**
+   - Restricts Video KYC room token generation to verified `partner` and `admin` roles only, encrypting `Token04` on the server with AES-CBC so `ZEGO_SERVER_SECRET` is never exposed to the browser (paired with non-public `ZEGO_APP_ID`).
+5. **Signed Direct Media Uploads:**
+   - Cloudinary uploads request short-lived server signatures (`POST /api/proxy/utils/signature`) restricted to safe folder prefixes (`nextride`, `nextride/documents`, `nextride/vehicles`), keeping `CLOUDINARTY_API_SECRET` strictly backend-only.
 
 ---
 
-# 🏗️ Architecture
+## ⚡ Performance Optimizations
 
-The application follows a Microservices Architecture.
-
-Services:
-
-### Auth Service
-
-Handles:
-
-* User Authentication
-* Google Login
-* JWT Management
-* User Authorization
-
-### Booking Service
-
-Handles:
-
-* Ride Booking
-* Booking Management
-
-### Ride Service
-
-Handles:
-
-* Ride Processing
-* Ride Lifecycle
-
-### Realtime Service
-
-Handles:
-
-* Socket.IO Connections
-* Live Location Updates
-* Real-Time Communication
-
-### Notification Service
-
-Handles:
-
-* OTP Management
-* Email Notifications
-
-### Utils Service
-
-Handles:
-
-* Shared Utilities
-* Common Services
+- **Direct Browser-to-Cloudinary Uploads:** Bypasses Next.js and Node.js backend memory/payload limits by uploading documents and vehicle photos directly from the browser using signed requests.
+- **Route & Component Code Splitting (`next/dynamic`):** Lazy-loads heavy client libraries (`leaflet` + `react-leaflet`, `recharts`, `PricingModal`, `PartnerDetailsModal`, `RideChatWidget`, `@zegocloud/zego-uikit-prebuilt`) so initial page bundles stay small.
+- **React Server Components:** `Footer` renders on the server with a minimal client island (`FooterDeveloperLink`) only for role-conditional links.
+- **Client Query Caching (`@tanstack/react-query`):** Caches admin dashboards, pending KYC/vehicle queues, partner bookings, and incoming ride pools (`30s` `staleTime`, `5m` `gcTime`) with real-time Socket.IO cache updates to prevent redundant API calls on tab switches.
+- **Image & Font Optimization:** Migrated UI avatars, driver profiles, and vehicle photos to **`next/image`** (`res.cloudinary.com`, `lh3.googleusercontent.com`, `i.pravatar.cc`) for automatic WebP/AVIF resizing and zero CLS; fonts (`DM Sans`, `DM Mono`) are self-hosted via `next/font/google`.
+- **Smart Network Throttling:** Search polling pauses automatically when `document.hidden` is true, and live tracking throttles OSRM polyline recalculations (`>= 120m` movement or `>= 15s`).
 
 ---
 
-# ⚡ Event-Driven Communication
+## 🧰 Frontend Tech Stack
 
-Services communicate using RabbitMQ.
-
-Example Flow:
-
-User Registration
-
-→ Auth Service
-
-→ RabbitMQ Event
-
-→ Notification Service
-
-→ OTP Email Sent
+- **Framework:** Next.js `16.2.1` (App Router, Turbopack), React `19`, TypeScript `5`
+- **State & Caching:** Redux Toolkit + Redux Persist, TanStack React Query (`@tanstack/react-query`), Axios
+- **Real-Time & Media:** Socket.IO Client, ZegoCloud UIKit Prebuilt, Leaflet + React Leaflet, Razorpay Checkout
+- **UI & Visualization:** Tailwind CSS `v4`, Framer Motion, Lucide React, Recharts, React Hot Toast
 
 ---
 
-# 📡 Real-Time Location Flow
+## ⚙️ Environment Variables (`nextride/.env.local`)
 
-Partner Device
+Configure these in local `.env.local` and **Vercel Environment Variables**:
 
-→ Geolocation API
+### Server-Only (Private — Do NOT prefix with `NEXT_PUBLIC_`)
+```env
+JWT_SECRET=your_strong_shared_jwt_secret
+ZEGO_APP_ID=your_zegocloud_numeric_app_id
+ZEGO_SERVER_SECRET=your_zegocloud_server_secret
 
-→ Socket.IO
+AUTH_API_URL=http://localhost:5000/api/v1/user
+NOTIFICATION_API_URL=http://localhost:5001/api/v1/notification
+RIDE_API_URL=http://localhost:5002/api/v1/ride
+UTILS_API_URL=http://localhost:5003/api/v1/cloudinary
+REALTIME_API_URL=http://localhost:5004
+BOOKING_API_URL=http://localhost:5005/api/v1/booking
+```
 
-→ Realtime Service
-
-→ User Room
-
-→ Live Map Update
-
----
-
-# 🛠️ Tech Stack
-
-## Frontend
-
-* Next.js
-* React.js
-* TypeScript
-* Redux Toolkit
-* Redux Persist
-* Axios
-* Socket.IO Client
-* Tailwind CSS
-
-## Backend
-
-* Node.js
-* Express.js
-* TypeScript
-* MongoDB
-* Mongoose
-* RabbitMQ
-* Socket.IO
-* JWT
-* Google OAuth
-
-## DevOps
-
-* Docker
-* Docker Hub
-* Render
-* Vercel
+### Browser-Safe Public Variables
+```env
+NEXT_PUBLIC_AUTH_API=http://localhost:5000/api/v1/user
+NEXT_PUBLIC_BOOKING_API=http://localhost:5005/api/v1/booking
+NEXT_PUBLIC_REALTIME_URL=http://localhost:5004
+NEXT_PUBLIC_GOOGLE_CLIENT_ID=your_google_oauth_client_id
+```
 
 ---
 
-# 🗄️ Database
+## 🚀 Getting Started Locally
 
-MongoDB is used as the primary database.
+```bash
+cd nextride
+npm install
+npm run dev
+```
 
-Features:
-
-* User Management
-* Ride Storage
-* Booking Storage
-* Partner Data
-* Geospatial Queries
+App runs at `http://localhost:3000`. Make sure the backend microservices in [../services](../services) are running (see [services/README.md](../services/README.md)).
 
 ---
 
-# 📍 GeoSpatial Search
+## 👨‍💻 Developer
 
-MongoDB GeoSpatial Queries are used to find nearby partners.
-
-Features:
-
-* 5 KM Radius Matching
-* Efficient Ride Assignment
-* Reduced Notification Overhead
-
----
-
-# 🐳 Dockerized Services
-
-Each service runs independently inside Docker containers.
-
-Docker Images:
-
-* nextride-auth
-* nextride-booking
-* nextride-ride
-* nextride-realtime
-* nextride-notification
-* nextride-utils
-
----
-
-# 🚀 Deployment
-
-## Frontend
-
-Hosted on Vercel
-
-## Backend
-
-Hosted on Render
-
-## Container Registry
-
-Docker Hub
-
----
-
-# 🔒 Security Features
-
-* JWT Authentication
-* Google OAuth Verification
-* Password Hashing using bcrypt
-* Protected APIs
-* Role-Based Authorization
-
----
-
-# 📈 Key Learnings
-
-This project demonstrates:
-
-* Microservices Architecture
-* Event-Driven Systems
-* Real-Time Communication
-* Cloud Deployment
-* Containerization
-* Authentication & Authorization
-* Geospatial Queries
-* Socket Programming
-* Distributed System Design
-
----
-
-# 👨‍💻 Developer
-
-Bhuvan Kumar
-
-GitHub:
-https://github.com/Bhuvankumar32085
-
----
-
-# ⭐ Future Improvements
-
-* AI Ride Recommendation System
-* Driver ETA Prediction
-* Push Notifications
-* Advanced Analytics Dashboard
-* Fraud Detection
-* AI-Powered Customer Support
-
----
+**Bhuvan Kumar** — [GitHub (@Bhuvankumar32085)](https://github.com/Bhuvankumar32085)
